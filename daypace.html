@@ -67,6 +67,8 @@ main{padding:.5rem 1.5rem 5rem;max-width:1500px;margin:auto}
 .seg.task-s.on{background:var(--tint)}
 .seg.break{background:var(--rest);color:var(--restink);font-weight:400;left:24%;border-radius:20px;font-size:.84rem;cursor:default}
 .seg.busy{background:var(--busy);color:var(--busyink);background-image:repeating-linear-gradient(135deg,transparent 0 7px,var(--hatch) 7px 14px)}
+.seg.busy.off{background:var(--rest);color:var(--restink);background-image:repeating-linear-gradient(135deg,transparent 0 7px,var(--hatch) 7px 14px)}
+.offkey{background:repeating-linear-gradient(135deg,var(--rest) 0 3px,var(--restink) 3px 4px)}
 .seg.past{opacity:.6;background:none;box-shadow:inset 7px 0 var(--c),inset 0 0 0 1px var(--line);padding-left:1.05rem}
 .nowline{position:absolute;left:-6px;right:0;border-top:2px solid var(--due);pointer-events:none;z-index:4}
 .nowline:before{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:var(--due);top:-6px;left:-4px}
@@ -116,11 +118,20 @@ const dow=day=>new Date(at(day,'12:00')).getDay();
 const ceil5=t=>Math.ceil(t/(5*MIN))*5*MIN;
 const uid=()=>Math.random().toString(36).slice(2,9);
 const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true},
- cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
+ cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],off:[],sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
+
+/* ---- time off ---- */
+const offFor=(st,day)=>(st.off||[]).filter(o=>day>=o.from&&day<=o.to);
+function dayOff(st,day){ // the whole workday is off: entered here, or an all-day Out of Office event from Outlook
+  const s=st.settings;if(offFor(st,day).some(o=>!o.a||(o.a<=s.start&&o.z>=s.end)))return true;
+  return st.blocks.some(b=>b.off&&!st.ignored.includes(b.id)&&b.start<=at(day,s.start)&&b.end>=at(day,s.end));
+}
+const isWork=(st,day)=>st.settings.days.includes(dow(day))&&!dayOff(st,day);
+const lastWork=(st,day)=>{let d=day;for(let i=0;i<60&&!isWork(st,d);i++)d=addDays(d,-1);return d};
 
 /* ---- calendar blocks for one day ---- */
 function busyFor(st,day){
-  const out=[],s=st.settings,wd=s.days.includes(dow(day)),d0=at(day,'00:00'),d1=at(addDays(day,1),'00:00');
+  const out=[],s=st.settings,wd=isWork(st,day),d0=at(day,'00:00'),d1=at(addDays(day,1),'00:00');
   const lo=st.lunch[day];
   if(wd&&lo!==null&&(lo||s.lunchOn)){const h=(lo&&lo.start)||s.lunch,l=(lo&&lo.len)||s.lunchLen;const a=at(day,h);out.push({s:a,e:a+l*MIN,title:'Lunch',kind:'lunch',id:'lunch'})}
   for(const b of st.blocks){
@@ -132,6 +143,8 @@ function busyFor(st,day){
     const x=new Date(b.start),a=at(day,pad(x.getHours())+':'+pad(x.getMinutes()));
     out.push({s:a,e:a+(b.end-b.start),title:b.title,kind:b.kind,id:b.id,rep:true,made:b.made});
   }
+  for(const o of offFor(st,day))if(s.days.includes(dow(day))||o.a)out.push({s:at(day,o.a||s.start),e:at(day,o.z||s.end),title:o.title||'Time off',kind:'off',id:'off-'+o.id});
+  {const i=out.findIndex(b=>b.id==='lunch');if(i>=0&&out.some(o=>o.kind==='off'&&o.s<out[i].e&&o.e>out[i].s))out.splice(i,1)} // no lunch block inside time off
   // a lunch block made by hand replaces the usual one that day
   if(out.some(b=>b.kind==='lunch'&&b.id!=='lunch')){const i=out.findIndex(b=>b.id==='lunch');if(i>=0)out.splice(i,1)}
   if(s.lunchMove)for(const l of out.filter(b=>b.kind==='lunch'&&!b.src))moveLunch(l,out.filter(b=>b!==l),at(day,s.start),at(day,s.end));
@@ -166,10 +179,10 @@ function ordered(st){
 /* ---- the scheduler: due dates first, focus chunks, breaks, around busy time ---- */
 function buildPlan(st,now,horizon=90){
   const s=st.settings,today=ymd(now),q=ordered(st).map(t=>({t,due:dueOf(st,t),urg:ordered.urgency.get(t),rem:remOf(t)}));
-  for(const x of q){const b=blockers(st,x.t);x.wait=q.filter(y=>b.includes(y.t))}
+  for(const x of q){const b=blockers(st,x.t);x.wait=q.filter(y=>b.includes(y.t));x.last=x.urg.due==='9999'?'9999':lastWork(st,x.urg.due)} // due while off counts as due the last workday before
   const days=[],first={},finish={},A=st.active;
   for(let i=0;i<horizon;i++){
-    const day=addDays(today,i),work=s.days.includes(dow(day)),busy=busyFor(st,day),segs=[];
+    const day=addDays(today,i),work=isWork(st,day),busy=busyFor(st,day),segs=[];
     const left=q.some(x=>x.rem>0);
     if(!left&&i>14)break;
     let S=at(day,s.start),E=at(day,s.end),cur=S,used=0;
@@ -192,7 +205,7 @@ function buildPlan(st,now,horizon=90){
     if(work&&cur<E){
       const free=[];let c=cur;
       for(const b of busy){
-        const L=b.kind==='lunch',bs=b.s-(L?0:s.before*MIN),be=b.e+(L?0:s.after*MIN);
+        const L=b.kind==='lunch'||b.kind==='off',bs=b.s-(L?0:s.before*MIN),be=b.e+(L?0:s.after*MIN);
         if(bs>c)free.push([c,Math.min(bs,E)]);
         c=Math.max(c,ceil5(be));if(c>=E)break;
       }
@@ -209,7 +222,7 @@ function buildPlan(st,now,horizon=90){
             let n=Math.min(x.rem,quota,room);
             if(x.rem-n<10&&x.rem<=quota+10&&x.rem<=room)n=x.rem;
             if(n<Math.min(15,x.rem))continue;
-            if(used+n>s.cap*60&&!(x.urg.due<=day)&&!x.urg.pin)continue;
+            if(used+n>s.cap*60&&!(x.last<=day)&&!x.urg.pin)continue;
             hit=x;len=n;break;
           }
           if(!hit){
@@ -299,7 +312,7 @@ function parseICS(text,now,ahead=28){
     const bs=x['X-MICROSOFT-CDO-BUSYSTATUS'];
     if(x.STATUS==='CANCELLED'||x.TRANSP==='TRANSPARENT'||bs==='FREE'||(x.s.date&&bs!=='OOF')||/^\[Plan\]/.test(title)){if(!/^\[Plan\]/.test(title))skipped++;continue}
     const dur=x.e?x.e.t-x.s.t:x.dur||(x.s.date?DAY:30*MIN);if(dur<=0)continue;
-    const push=t=>{if(t<to&&t+dur>now)out.push({title,start:t,end:t+dur,key:(x.UID||title)+'|'+t})};
+    const push=t=>{if(t<to&&t+dur>now)out.push({title,start:t,end:t+dur,key:(x.UID||title)+'|'+t,off:x.s.date})};
     if(!x.RRULE||x.rid){push(x.s.t);continue}
     const R={};x.RRULE.split(';').forEach(p=>{const[a,b]=p.split('=');R[a]=b});
     const n=+(R.INTERVAL||1),W=x.s.w,base=Date.UTC(W.y,W.m-1,W.d),names=['SU','MO','TU','WE','TH','FR','SA'];
@@ -350,7 +363,7 @@ const KEY='daypace-v1',$=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'')
 let st=fresh(),plan,view='today',curProj=null,undo=null,saveOK=true,pending=null,token=null,moreTime='';
 const COL=['#3F6FE0','#C2447E','#18867A','#B8660F','#7A4FCB','#4B7F22','#B53B3B','#317C9E'];
 const nextCol=()=>COL.find(c=>!st.projects.some(p=>p.color===c))||COL[st.projects.length%COL.length];
-const VERSIONS=[['12/28/2026 mk6','Lunch moves after or before a meeting that overlaps it.'],['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
+const VERSIONS=[['12/28/2026 mk7','Added time off, for whole days or part of a day.'],['12/28/2026 mk6','Lunch moves after or before a meeting that overlaps it.'],['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
 const TYPES=['Technical','Focused work','Admin','Support','Planning','Communication','Other'];
 const tm=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
 const dl=(day,long)=>{const t=ymd(Date.now());return day===t?'Today':day===addDays(t,1)?'Tomorrow':new Date(at(day,'12:00')).toLocaleDateString('en-US',{weekday:long?'long':'short',month:'short',day:'numeric'})};
@@ -360,7 +373,7 @@ const safeColor=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#7C86A6';
 
 function migrate(o){const f=fresh();if(!o||!Array.isArray(o.tasks)||!Array.isArray(o.projects))throw Error('bad');
   const r={...f,...o,settings:{...f.settings,...o.settings},cloud:{...f.cloud,...o.cloud}};
-  for(const k of ['blocks','sessions','ignored'])if(!Array.isArray(r[k]))r[k]=[];
+  for(const k of ['off','blocks','sessions','ignored'])if(!Array.isArray(r[k]))r[k]=[];
   r.tasks=r.tasks.filter(t=>t&&t.id).map(t=>({steps:[],notes:'',spent:0,pri:2,est:30,due:'',type:'Other',project:'',created:0,...t,id:String(t.id).replace(/\W/g,''),est:+t.est||30,spent:+t.spent||0}));
   for(const p of r.projects){ // mk2 and mk3 had one list of first steps: keep the same order as steps
     const x=r.tasks.filter(t=>t.project===p.id),f=x.filter(t=>t.first&&t.stage===undefined).sort((a,b)=>(a.seq||0)-(b.seq||0)||a.created-b.created);
@@ -406,7 +419,7 @@ function askLong(cb){ // a timer left running overnight should not become ten ho
 
 /* ---- pieces ---- */
 const due=t=>{const d=dueOf(st,t);if(!d)return'';const l=plan.late[t.id],inh=!t.due?' (project)':'',today=ymd(Date.now());
-  return `<span class="${l||d<=today?'late':''}">${d<today?'Was due ':'Due '}${dl(d).replace(/^To/,'to')}${inh}</span>`};
+  return `<span class="${l||d<=today?'late':''}">${d<today?'Was due ':'Due '}${dl(d).replace(/^To/,'to')}${inh}${dayOff(st,d)?', while you’re off':''}</span>`};
 function taskRow(t,o={}){const f=plan.first[t.id],s=t.steps.filter(x=>x.d).length;
   return `<li class="task ${t.done?'done':''}"><input type="checkbox" data-a="toggle" data-id="${t.id}" ${t.done?'checked':''} aria-label="Mark ${esc(t.title)} done">
   <div class="grow"><button class="name" data-a="edit" data-id="${t.id}">${esc(t.title)}</button><div class="meta">
@@ -429,7 +442,7 @@ function tl(d,scale,o={}){
   for(const g of d.segs){if(g.kind==='break'){h+=box(g,'break',g.long?'Long break':'Break','','div');continue}
     const t=task(g.id);h+=box({...g,c:pc(t)},'task-s'+(g.on?' on':''),t.title,`data-a="edit" data-id="${t.id}"`)}
   const B=d.busy.map(b=>({...b}));B.forEach((b,i)=>{const p=B.find((q,j)=>j<i&&q.e>b.s&&!q.lane);if(p){b.lane=1;p.half=1}});
-  B.forEach(b=>h+=box(b,'busy',b.moved?b.title+' (moved for a meeting)':b.stuck?b.title+' (overlaps a meeting)':b.title,`data-a="block" data-id="${b.id}" data-day="${d.day}"`));
+  B.forEach(b=>h+=box(b,b.kind==='off'?'busy off':'busy',b.moved?b.title+' (moved for a meeting)':b.stuck?b.title+' (overlaps a meeting)':b.title,`data-a="block" data-id="${b.id}" data-day="${d.day}"`));
   if(isT&&now>=a&&now<=z)h+=`<div class="nowline" style="top:${Y(now)}px"></div>`;
   return `<div class="tl" data-day="${d.day}" data-a0="${a}" data-scale="${scale}" style="height:${H}px">${h}</div>`}
 function range(ds){const s=st.settings;let lo=24*60,hi=0;const m=(t,day)=>(t-at(day,'00:00'))/MIN;
@@ -444,6 +457,8 @@ function nowCard(){
     <div class="drain"><i id="drain"></i></div><div class="row"><span class="left grow" id="left"></span><div class="row"><button data-a="len" data-n="-5" aria-label="5 minutes less">−5</button><button data-a="len" data-n="5" aria-label="5 minutes more">+5</button><button data-a="len" data-n="15" aria-label="15 minutes more">+15</button></div></div>
     ${warn}${stepList(t)}<label class="f">Notes<textarea data-note="${t.id}" rows="2" placeholder="Where you left off, what you found">${esc(t.notes)}</textarea></label>
     <div class="row"><button class="primary" data-a="done">Done</button><button data-a="pause">Pause and take a break</button><button data-a="interrupt">I got interrupted</button></div></section>`}
+  if(!A&&dayOff(st,D.day)){let b=addDays(D.day,1);for(let i=0;i<120&&!isWork(st,b);i++)b=addDays(b,1);const n=ordered(st).filter(t=>!blockers(st,t).length)[0],f=D.busy.find(b=>b.kind==='off'),nd=st.tasks.filter(t=>!t.done&&dueOf(st,t)&&dueOf(st,t)<b);
+    return `<section class="now rest stack" aria-label="Time off"><p class="title">You’re off today</p><p>Your plan picks up ${dl(b,1).replace(/^To/,'to')}.${nd.length?` Due before then: ${nd.slice(0,3).map(t=>esc(t.title)).join(', ')}${nd.length>3?` and ${nd.length-3} more`:''}. You may want to move the date or let someone know.`:' Nothing is due before then.'}</p><div class="row">${f?`<button data-a="block" data-id="${f.id}" data-day="${D.day}">Change time off</button>`:''}${n?`<button data-a="start" data-id="${n.id}">Start a task anyway</button>`:''}</div></section>`}
   if(A)return `<section class="now rest stack" aria-label="Break"><p class="title">Take a break</p><p>Stand up, get water, look at something far away.</p><div class="drain"><i id="drain"></i></div><div class="row"><span class="left grow" id="left"></span><button data-a="len" data-n="5">+5 min</button><button data-a="endbreak">End break</button></div></section>`;
   if(inb&&inb.e>now)return `<section class="now stack"><p class="soft">Until ${tm(inb.e)}</p><p class="title">${esc(inb.title)}</p><div class="row"><button data-a="block" data-id="${inb.id}" data-day="${D.day}">Change this block</button><button data-a="endblock" data-id="${inb.id}">It ended early</button></div></section>`;
   const g=D.segs.find(g=>g.kind==='task'),o=ordered(st).filter(t=>(!t.notBefore||t.notBefore<=D.day)&&!blockers(st,t).length);
@@ -451,7 +466,7 @@ function nowCard(){
     if(!g){const f=plan.first[t.id];return `<section class="now stack"><p class="title">Nothing else is planned today</p><p>Next up is ${esc(t.title)}${f?`, ${dl(ymd(f)).replace(/^To/,'to')} at ${tm(f)}`:''}.</p><div class="row"><button data-a="start" data-id="${t.id}">Start it now anyway</button></div></section>`}
     return `<section class="now stack" aria-label="Next task"><p class="soft">${g.s-now>6*MIN?`Next, at ${tm(g.s)}`:'Start with this one'}</p><p class="title">${esc(t.title)}</p><p>${dur((g.e-g.s)/MIN)}${remOf(t)>(g.e-g.s)/MIN+4?` of the ${dur(remOf(t))} left on it`:''}</p>${warn}${t.steps.find(s=>!s.d)?`<p>First step: ${esc(t.steps.find(s=>!s.d).t)}</p>`:''}<div class="row"><button class="primary" data-a="start" data-id="${t.id}">Start</button><button data-a="notnow" data-id="${t.id}">Not today</button><button data-a="interrupt">I got interrupted</button></div></section>`}
   return `<section class="now stack"><p class="title">${st.tasks.some(t=>t.done)?'Your list is clear':'What do you need to get done?'}</p><p>Type a task in the box at the top. Add a length and a due date and it gets a spot in your day.</p>${st.tasks.length?'':'<div class="row"><button data-a="sample">Try it with sample tasks</button></div>'}</section>`}
-function lateBox(){const L=ordered(st).filter(t=>['late','none'].includes(plan.late[t.id]));if(!L.length)return'';
+function lateBox(){if(dayOff(st,ymd(Date.now())))return'';const L=ordered(st).filter(t=>['late','none'].includes(plan.late[t.id]));if(!L.length)return'';
   return `<div class="alert stack"><b>${L.length===1?'This won’t be finished by its due date':L.length+' tasks won’t be finished by their due dates'}</b>${L.slice(0,4).map(t=>`<div class="row"><span class="grow">${esc(t.title)}<br><span class="small">Due ${dl(dueOf(st,t))}, on pace for ${plan.finish[t.id]&&plan.late[t.id]!=='none'?dl(ymd(plan.finish[t.id])):'later than the plan reaches'}</span></span>${t.pin?'':`<button data-a="pin" data-id="${t.id}">Do first</button>`}<button data-a="edit" data-id="${t.id}">Adjust</button></div>`).join('')}</div>`}
 function lunchBox(){const b=plan.days[0].busy.find(b=>b.stuck&&b.e>Date.now());if(!b||plan.days[0].busy.some(x=>x!==b&&x.e-x.s>=8*60*MIN))return'';
   return `<div class="alert row"><span class="grow">Meetings leave no open ${dur((b.e-b.s)/MIN)} close to lunchtime today.</span><button data-a="block" data-id="${b.id}" data-day="${plan.days[0].day}">Change lunch</button></div>`}
@@ -462,14 +477,14 @@ function vToday(){const D=plan.days[0],r=range([D]),o=ordered(st),cur=st.active&
    ${td.length?`<section><h2>Planned today</h2><ul class="list">${td.map(t=>taskRow(t,{start:1})).join('')}</ul></section>`:''}
    ${later.length?`<section><h2>After today</h2><ul class="list">${later.slice(0,moreTime?999:5).map(t=>taskRow(t)).join('')}</ul>${later.length>5?`<button class="plain" data-a="more">${moreTime?'Show fewer':`Show all ${later.length}`}</button>`:''}</section>`:''}
    ${dn.length?`<section><h2>Finished today</h2><p class="soft small">${dn.length} ${dn.length===1?'task':'tasks'}${mins?`, ${dur(mins)} of focused time`:''}</p><ul class="list">${dn.map(t=>taskRow(t)).join('')}</ul></section>`:''}</div>
-   <section><div class="row"><h2 class="grow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h2><button data-a="block30">Block next 30 min</button><button data-a="newblock">Block time</button></div>
+   <section><div class="row"><h2 class="grow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h2><button data-a="block30">Block next 30 min</button><button data-a="newblock">Block time</button><button data-a="newoff">Time off</button></div>
    <p class="soft small" style="margin:.3rem 0 .5rem">Drag across the day to block a meeting or lunch. Tasks move out of the way.</p>
-   <div class="legend"><span><i style="background:var(--panel);box-shadow:inset 5px 0 var(--accent),inset 0 0 0 1px var(--line)"></i>Task</span><span><i style="background:var(--rest)"></i>Break</span><span><i style="background:var(--busy);box-shadow:inset 0 0 0 1px var(--line)"></i>Meeting or lunch</span></div>
+   <div class="legend"><span><i style="background:var(--panel);box-shadow:inset 5px 0 var(--accent),inset 0 0 0 1px var(--line)"></i>Task</span><span><i style="background:var(--rest)"></i>Break</span><span><i style="background:var(--busy);box-shadow:inset 0 0 0 1px var(--line)"></i>Meeting or lunch</span><span><i class="offkey"></i>Time off</span></div>
    <div class="scroll" id="scroll">${tl(D,2,{range:r(D.day)})}</div></section></div>`}
 function vWeek(){const ds=plan.days.slice(0,12).filter(d=>d.work||d.segs.length||d.busy.length).slice(0,5),r=range(ds),R=r(ds[0].day);let h='';
   for(let t=R[0];t<=R[1];t+=60*MIN)h+=`<div class="hr" style="top:${(t-R[0])/MIN*1.1}px"><span>${new Date(t).toLocaleTimeString('en-US',{hour:'numeric'})}</span></div>`;
-  return `<div class="row" style="margin-bottom:1rem"><div class="grow"><h2>Next ${ds.length} days</h2><p class="soft small">Drag on any day to block time. Select a task to change it.</p></div><button data-a="newblock">Block time</button></div><div class="week" style="grid-template-columns:3.6rem repeat(${ds.length},minmax(150px,1fr))"><div><h3 style="padding:.2rem 0 .6rem">&nbsp;<br><span class="small">&nbsp;</span></h3><div class="gut">${h}</div></div>
-  ${ds.map(d=>{const m=d.segs.filter(g=>g.kind==='task').reduce((a,g)=>a+(g.e-g.s)/MIN,0);return `<div class="daycol"><h3>${dl(d.day)}<br><span class="soft small" style="font-weight:400">${m?dur(m)+' planned':'Open'}</span></h3>${tl(d,1.1,{range:r(d.day),labels:false})}</div>`}).join('')}</div>`}
+  return `<div class="row" style="margin-bottom:1rem"><div class="grow"><h2>Next ${ds.length} days</h2><p class="soft small">Drag on any day to block time. Select a task to change it.</p></div><button data-a="newblock">Block time</button><button data-a="newoff">Time off</button></div><div class="week" style="grid-template-columns:3.6rem repeat(${ds.length},minmax(150px,1fr))"><div><h3 style="padding:.2rem 0 .6rem">&nbsp;<br><span class="small">&nbsp;</span></h3><div class="gut">${h}</div></div>
+  ${ds.map(d=>{const m=d.segs.filter(g=>g.kind==='task').reduce((a,g)=>a+(g.e-g.s)/MIN,0);return `<div class="daycol"><h3>${dl(d.day)}<br><span class="soft small" style="font-weight:400">${dayOff(st,d.day)?'Time off':m?dur(m)+' planned':'Open'}</span></h3>${tl(d,1.1,{range:r(d.day),labels:false})}</div>`}).join('')}</div>`}
 const prog=ts=>{const w=ts.reduce((a,t)=>a+t.est,0);return w?Math.round(ts.reduce((a,t)=>a+(t.done?t.est:t.steps.length?t.est*t.steps.filter(s=>s.d).length/t.steps.length:Math.min(t.spent,t.est*.9)),0)/w*100):0};
 /* list order on the Projects page only; the schedule keeps its own rules */
 function sorted(ts){const k=st.settings.sort,d=t=>dueOf(st,t)||'9999',f=t=>plan.first[t.id]||9e15,cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -515,6 +530,7 @@ function vSet(){const s=st.settings,I=(k,l,a)=>`<label class="f">${l}<input name
   <h2>Pace</h2><div class="fields">${I('focus','Longest stretch without a break (min)',n+' min="15" max="180"')}${I('brk','Break (min)',n+' min="3" max="60"')}${I('longBrk','Long break (min)',n+' min="5" max="90"')}${I('longEvery','Long break after every … stretches',n+' min="1" max="10"')}${I('before','Wrap-up before meetings (min)',n+' min="0" max="60"')}${I('after','Reset after meetings (min)',n+' min="0" max="60"')}<label class="f full">Most task time in one day (hours)<input name="cap" value="${s.cap}" type="number" min="1" max="16" step="0.5" required><span class="small soft">Leaves room for surprises. Tasks due that day can go over.</span></label></div>
   <h2>Reminders</h2><label class="c"><input type="checkbox" name="sound" ${s.sound?'checked':''}>Play a soft chime when time is up</label><label class="c"><input type="checkbox" name="notify" ${s.notify?'checked':''}>Show desktop notifications</label><label class="f">Colors<select name="theme">${[['auto','Match my computer'],['light','Light'],['dark','Dark']].map(([a,b])=>`<option value="${a}" ${s.theme===a?'selected':''}>${b}</option>`).join('')}</select></label><div><button class="primary">Save settings</button></div></form>
   <section class="stack" style="align-content:start"><h2>How your estimates compare</h2>${TYPES.map(k=>{const r=ratio(k);return r?`<div class="row"><span class="grow">${k}</span><span class="soft">${r.x>1.08?`runs ${r.x.toFixed(1)}× your estimate`:r.x<.92?`runs ${r.x.toFixed(1)}× your estimate`:'close to your estimate'} (${r.n} tasks)</span></div>`:''}).join('')||'<p class="soft">Use the timer on 3 finished tasks of the same type and your usual overrun shows up here. It’s then offered when you add a similar task.</p>'}
+  <h2 style="margin-top:1rem">Time off</h2><ul class="list">${st.off.filter(o=>o.to>=ymd(Date.now())).sort((a,b)=>a.from<b.from?-1:1).map(o=>`<li class="task"><div class="grow"><b>${esc(o.title||'Time off')}</b><br><span class="small">${offWhen(o)}</span></div><button data-a="editoff" data-id="${o.id}">Change</button></li>`).join('')||'<li class="soft">None planned.</li>'}</ul><div><button data-a="newoff">Add time off</button></div>
   <h2 style="margin-top:1rem">Your data</h2><p>Everything stays in this browser on this computer. Clearing browser data, or moving or renaming this file, can lose it, so keep a backup.</p><p class="soft small">${st.lastBackup?`Last backup ${dl(ymd(st.lastBackup))}.`:'No backup yet.'}</p><div class="row"><button data-a="backup">Save a backup</button><button data-a="restore">Restore a backup</button><input type="file" id="resf" accept=".json" hidden></div><div><button class="danger" data-a="wipe">Erase everything</button></div><h2 style="margin-top:1rem">Versions</h2><ul class="list">${VERSIONS.map(([v,t],i)=>`<li class="task"><div class="grow"><b>${v}</b>${i?'':' <span class="soft small">(this one)</span>'}<br><span class="small">${t}</span></div></li>`).join('')}</ul></section></div>`}
 function ratio(type){const x=st.tasks.filter(t=>t.done&&t.type===type&&t.spent>0&&t.est0>0).sort((a,b)=>b.doneAt-a.doneAt).slice(0,10);if(x.length<3)return null;const a=x.reduce((s,t)=>s+t.spent,0),b=x.reduce((s,t)=>s+t.est0,0);return{x:Math.min(3,Math.max(.5,a/b)),n:x.length}}
 
@@ -534,14 +550,14 @@ function tick(){const A=st.active,i=$('#drain'),l=$('#left');if(!A){document.tit
 let lastMin=0;const told=new Set();
 function beat(){const now=Date.now(),A=st.active;tick();
   if(A&&!A.rang&&elapsed()>=A.len){A.rang=true;if(A.kind==='break'){st.active=null;save();replan();render();const g=plan.days[0].segs.find(g=>g.kind==='task');ping('Break’s over.'+(g?` Next: ${task(g.id).title}`:''))}else{save();ping(`Time’s up on “${task(A.task).title}”. Finish, add time, or take a break.`)}}
-  for(const b of busyFor(st,ymd(now))){const k=b.id+b.s;if(b.s>now&&b.s-now<=5*MIN&&!told.has(k)){told.add(k);ping(`${b.title} starts at ${tm(b.s)}.`)}}
+  if(!dayOff(st,ymd(now)))for(const b of busyFor(st,ymd(now))){const k=b.id+b.s;if(b.s>now&&b.s-now<=5*MIN&&!told.has(k)){told.add(k);ping(`${b.title} starts at ${tm(b.s)}.`)}}
   const m=Math.floor(now/MIN);if(m!==lastMin){lastMin=m;replan();const f=document.activeElement;if((view==='today'||view==='week')&&!drag&&!($('main').contains(f)&&/TEXTAREA|INPUT|SELECT/.test(f.tagName)&&f.type!=='checkbox'))render();
     if(token&&now>token.exp)token=null;if(token&&now-st.lastSync>10*MIN)sync(true)}}
 
 /* ---- dialogs ---- */
 const D=$('#dlg');let onOk=null;
 const foot=(ok,extra='')=>`<div class="row" style="margin-top:.4rem"><button class="primary">${ok}</button><button type="button" data-a="close">Cancel</button><span class="grow"></span>${extra}</div>`;
-function dlg(html,ok){onOk=ok;D.innerHTML=`<form class="stack" id="dform">${html}</form>`;if(!D.open)D.showModal();const a=$('[autofocus]',D);if(a)a.focus()}
+let dcheck=null;function dlg(html,ok,check){onOk=ok;dcheck=check||null;D.innerHTML=`<form class="stack" id="dform">${html}</form>`;if(!D.open)D.showModal();const a=$('[autofocus]',D);if(a)a.focus()}
 function form(f){const o={};new FormData(f).forEach((v,k)=>o[k]=v);return o}
 const projOpts=v=>`<option value="">No project</option>`+st.projects.filter(p=>!p.archived||p.id===v).map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.name)}</option>`).join('');
 let steps=[];
@@ -569,12 +585,23 @@ function blockDlg(o){const b=o.id?st.blocks.find(b=>b.id===o.id):null,s=b?(b.rep
     if(b&&Object.values(names).includes(b.title)&&f.title===b.title)n.title=names[f.kind];
     if(b&&b.repeat!=='none'&&n.repeat!=='none'&&f.day===o.day){n.start=at(ymd(b.start),f.a);n.end=n.start+(E-S)}
     commit(()=>{if(b)Object.assign(b,n);else{st.blocks.push({id:uid(),made:Date.now(),...n});if(n.kind==='lunch'&&n.repeat==='none')st.lunch[f.day]=null}},`${b?'Changed':'Blocked'} ${n.title}, ${tm(S)} to ${tm(E)}.`,{moves:'x'})})}
+const offWhen=o=>(o.from===o.to?dl(o.from):`${dl(o.from)} to ${dl(o.to).replace(/^To/,'to')}`)+(o.a?`, ${tm(at(o.from,o.a))} to ${tm(at(o.from,o.z))}`:'');
+function offDlg(id){const o=id?st.off.find(o=>o.id===id):{from:nextWork(),to:nextWork(),title:''},s=st.settings;if(!o)return;
+  dlg(`<h2>${id?'Change time off':'Add time off'}</h2><p class="soft">Tasks skip this time. Anything due while you’re away is planned for before you leave.</p><div class="fields"><label class="f full">How much<select name="how"><option value="">Whole days</option><option value="part" ${o.a?'selected':''}>Part of one day</option></select></label>
+  <label class="f"><span id="fl" style="font-weight:600;font-size:.9rem">First day off</span><input type="date" name="from" value="${o.from}" required></label><label class="f" data-w="">Last day off<input type="date" name="to" value="${o.to}" required></label>
+  <label class="f" data-w="part">From<input type="time" name="a" value="${o.a||s.lunch}" required></label><label class="f" data-w="part">To<input type="time" name="z" value="${o.z||s.end}" required></label><label class="f full">Name (optional)<input name="title" maxlength="80" value="${esc(o.title)}" placeholder="Time off"></label></div>
+  <p class="alert small" id="derr" hidden></p>${foot(id?'Save time off':'Add time off',id?`<button type="button" class="danger" data-a="deloff" data-id="${id}">Delete</button>`:'')}`,f=>{
+    const n={from:f.from,to:f.how?f.from:f.to,title:f.title.trim(),a:f.how?f.a:'',z:f.how?f.z:''};
+    commit(()=>{if(id)Object.assign(o,n);else st.off.push({id:uid(),...n})},()=>{const d=st.tasks.filter(t=>!t.done&&dueOf(st,t)>=n.from&&dueOf(st,t)<=n.to),l=d.filter(t=>plan.late[t.id]).length;
+      return `Time off saved: ${offWhen(n).replace(/^To/,'to')}.${!n.a&&d.length?l?` ${l} of ${d.length} due while you’re off won’t be finished before you leave.`:` ${d.length===1?'The task':`All ${d.length} tasks`} due while you’re off will be finished first.`:''}`},{moves:'x'})},
+    f=>f.how?(f.z<=f.a?'The end time needs to be after the start time.':''):f.to<f.from?'The last day needs to be on or after the first day.':'');offMode()}
+function offMode(){const h=$('[name=how]',D);if(!h)return;D.querySelectorAll('[data-w]').forEach(e=>{e.hidden=e.dataset.w!==h.value;$('input',e).disabled=e.hidden});$('#fl').textContent=h.value?'Day':'First day off'}
 const hm=t=>{t=new Date(t);return pad(t.getHours())+':'+pad(t.getMinutes())};
 function lunchDlg(day){const b=busyFor(st,day).find(b=>b.id==='lunch');dlg(`<h2>Lunch ${dl(day,1).replace(/^To/,'to')}</h2><div class="fields"><label class="f">Starts<input type="time" name="a" value="${hm(b.s)}" required></label><label class="f">Length (min)<input type="number" name="l" min="10" max="240" value="${(b.e-b.s)/MIN}" required></label></div><p class="small soft">This changes one day. Set your usual lunch in Settings.</p>${foot('Save lunch',`<button type="button" class="danger" data-a="skiplunch" data-day="${day}">Skip lunch block</button>`)}`,f=>commit(()=>{st.lunch[day]={start:f.a,len:+f.l}},()=>{const b=busyFor(st,day).find(b=>b.id==='lunch');return b?`Lunch is at ${tm(b.s)}${b.moved?', clear of your meetings':''}.`:'Saved.'},{moves:'x'}))}
 function projDlg(id){const p=id?proj(id):{name:'',color:nextCol(),due:''};dlg(`<h2>${id?'Edit project':'New project'}</h2><label class="f">Name<input name="name" value="${esc(p.name)}" required maxlength="80" autofocus></label><div class="fields"><label class="f">Due date<input type="date" name="due" value="${p.due||''}"><span class="small soft">Its tasks use this date unless they have their own.</span></label><label class="f">Color<input type="color" name="color" value="${p.color}"></label></div>${id?`<label class="c"><input type="checkbox" name="archived" ${p.archived?'checked':''}>Archived</label>`:''}${foot(id?'Save project':'Create project',id?`<button type="button" class="danger" data-a="delproj" data-id="${id}">Delete</button>`:'')}`,f=>commit(()=>{const o={name:f.name.trim()||'Untitled',due:f.due,color:safeColor(f.color),archived:!!f.archived};if(id)Object.assign(p,o);else{const n={id:uid(),notes:'',log:[],...o};st.projects.push(n);curProj=n.id;view='projects'}},id?'Saved.':`Created “${f.name}”.`,{moves:'x'}))}
 
 /* ---- calendar and Copilot ---- */
-function putEvents(ev,src,msg){commit(()=>{st.blocks=st.blocks.filter(b=>!b.src);ev.forEach(e=>{let h=0;for(const c of (e.key||e.title+e.start))h=Math.imul(h,31)+c.charCodeAt(0)|0;st.blocks.push({id:'o'+(h>>>0).toString(36)+e.start.toString(36),title:e.title,kind:'meeting',start:e.start,end:e.end,repeat:'none',src})});st.lastSync=Date.now()},msg,{moves:'x'})}
+function putEvents(ev,src,msg){commit(()=>{st.blocks=st.blocks.filter(b=>!b.src);ev.forEach(e=>{let h=0;for(const c of (e.key||e.title+e.start))h=Math.imul(h,31)+c.charCodeAt(0)|0;st.blocks.push({id:'o'+(h>>>0).toString(36)+e.start.toString(36),title:e.title,kind:'meeting',start:e.start,end:e.end,repeat:'none',src,off:!!e.off})});st.lastSync=Date.now()},msg,{moves:'x'})}
 const cl=()=>st.cloud.gov?{l:'https://login.microsoftonline.us',g:'https://graph.microsoft.us'}:{l:'https://login.microsoftonline.com',g:'https://graph.microsoft.com'};
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 async function signIn(){const ver=b64(crypto.getRandomValues(new Uint8Array(48))),state=uid()+uid();sessionStorage.setItem('dp-auth',JSON.stringify({ver,state}));
@@ -588,7 +615,7 @@ async function finishSignIn(){if(!/[#&](code|error)=/.test(location.hash))return
 async function sync(quiet){try{const a=new Date(at(ymd(Date.now()),'00:00')),z=new Date(+a+28*DAY);let u=`${cl().g}/v1.0/me/calendarView?`+new URLSearchParams({startDateTime:a.toISOString(),endDateTime:z.toISOString(),$select:'id,subject,start,end,isAllDay,isCancelled,showAs',$top:'100'}),ev=[];
   while(u){if(!u.startsWith(cl().g+'/'))break;const r=await fetch(u,{headers:{Authorization:'Bearer '+token.v,Prefer:'outlook.timezone="UTC"'}});if(!r.ok)throw Error('Microsoft answered with error '+r.status);const j=await r.json();
     for(const e of j.value){const t=e.subject||'Busy';if(e.isCancelled||e.showAs==='free'||(e.isAllDay&&e.showAs!=='oof')||t.startsWith('[Plan]'))continue;
-      let s=Date.parse(e.start.dateTime.slice(0,19)+'Z'),f=Date.parse(e.end.dateTime.slice(0,19)+'Z');if(e.isAllDay){s=at(e.start.dateTime.slice(0,10),'00:00');f=at(e.end.dateTime.slice(0,10),'00:00')}ev.push({title:t,start:s,end:f,key:e.id})}u=j['@odata.nextLink']}
+      let s=Date.parse(e.start.dateTime.slice(0,19)+'Z'),f=Date.parse(e.end.dateTime.slice(0,19)+'Z');if(e.isAllDay){s=at(e.start.dateTime.slice(0,10),'00:00');f=at(e.end.dateTime.slice(0,10),'00:00')}ev.push({title:t,start:s,end:f,key:e.id,off:e.isAllDay})}u=j['@odata.nextLink']}
   if(quiet){const sig=x=>x.map(e=>e.title+e.start+e.end).sort().join();if(sig(ev)===sig(st.blocks.filter(b=>b.src))){st.lastSync=Date.now();save();return}}
   if(!D.open||!quiet)putEvents(ev,'outlook',`Synced ${ev.length} Outlook events.`)}catch(e){if(quiet)token=null;toast('Outlook sync stopped. '+e.message+'. Sign in again from Connect.')}}
 function prompt(k){const today=new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
@@ -607,7 +634,7 @@ function sample(){const t=ymd(Date.now()),P=(name,due,i)=>({id:uid(),name,color:
   commit(()=>{st.projects.push(a,b);[['Image the first six laptops',90,a.id,addDays(t,1),1,'Focused work',['Plug in the first laptop','Start the image','Check drivers','Label and log it'],2],['Email desk assignments',15,a.id,'',2,'Communication',[],3],['Draft password reset page',60,b.id,'',2,'Focused work',['Open last year’s version','List what changed']],['Review ticket backlog',30,'',t,2,'Admin',[]],['Order spare chargers',10,a.id,'',3,'Admin',[],1],['Collect screenshots',45,b.id,'',3,'Focused work',[]]].forEach(([title,est,project,due,pri,type,s,stage])=>st.tasks.push(mk({title,est,project,due,pri,type,stage:stage||0,steps:s.map(t=>({t,d:false}))})))},'Added sample tasks.')}
 
 /* ---- events ---- */
-const nextWork=()=>{let d=addDays(ymd(Date.now()),1);for(let i=0;i<7&&!st.settings.days.includes(dow(d));i++)d=addDays(d,1);return d};
+const nextWork=()=>{let d=addDays(ymd(Date.now()),1);for(let i=0;i<120&&!isWork(st,d);i++)d=addDays(d,1);return d};
 const acts={
  undo(){if(!undo)return;st=migrate(JSON.parse(undo));undo=null;save();replan();render();toast('Undone.')},close(){D.close()},
  start(e){if(D.open)D.close();view='today';start(e.id);scrollTo(0,0)},done(){stop(true)},pause(){stop(false)},
@@ -619,8 +646,9 @@ const acts={
  notnow(e){const d=nextWork();commit(()=>{const t=task(e.id);t.notBefore=d;t.pin=false},`“${task(e.id).title}” waits until ${dl(d)}.`)},
  interrupt(){const now=Date.now(),s=Math.floor(now/(5*MIN))*5*MIN;dlg(`<h2>Handle the interruption</h2><p class="soft">Your timer stops, your progress is saved, and the rest of the day moves back.</p><label class="f">What is it? (optional)<input name="t" maxlength="200"></label><label class="f">How long will it take?<select name="m">${[15,30,45,60,90,120].map(m=>`<option value="${m}" ${m===30?'selected':''}>${dur(m)}</option>`).join('')}</select></label>${foot('Make room')}`,f=>{D.close();askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),made:Date.now(),title:f.t.trim()||'Interruption',kind:'other',start:s,end:s+f.m*MIN,repeat:'none'})},`Made room until ${tm(s+f.m*MIN)}.`,{moves:'x'}))})},
  block30(){const s=Math.floor(Date.now()/(5*MIN))*5*MIN;askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),made:Date.now(),title:'Busy',kind:'other',start:s,end:s+30*MIN,repeat:'none'})},`Blocked until ${tm(s+30*MIN)}.`,{moves:'x'}))},
- newblock(){const s=ceil5(Date.now()+5*MIN);blockDlg({s,e:s+30*MIN})},block(e){e.id==='lunch'?lunchDlg(e.day):blockDlg({id:e.id,day:e.day})},
- endblock(e){const now=Date.now(),day=ymd(now);commit(()=>{if(e.id==='lunch'){const b=busyFor(st,day).find(b=>b.id==='lunch');st.lunch[day]={start:hm(b.s),len:Math.max(1,Math.floor((now-b.s)/MIN))};return}const b=st.blocks.find(b=>b.id===e.id);if(b.repeat&&b.repeat!=='none'){(b.skip=b.skip||[]).push(day);const s=at(day,hm(b.start));st.blocks.push({...b,id:uid(),repeat:'none',skip:[],start:s,end:Math.max(s+MIN,now)})}else b.end=Math.max(b.start+MIN,now)},'Time freed up.')},
+ newoff(){offDlg()},editoff(e){offDlg(e.id)},deloff(e){D.close();commit(()=>{st.off=st.off.filter(o=>o.id!==e.id)},'Time off removed.')},
+ newblock(){const s=ceil5(Date.now()+5*MIN);blockDlg({s,e:s+30*MIN})},block(e){if(e.id.startsWith('off-'))return offDlg(e.id.slice(4));e.id==='lunch'?lunchDlg(e.day):blockDlg({id:e.id,day:e.day})},
+ endblock(e){const now=Date.now(),day=ymd(now);commit(()=>{if(e.id.startsWith('off-')){const o=st.off.find(o=>'off-'+o.id===e.id);if(hm(now)<=o.a)st.off=st.off.filter(x=>x!==o);else o.z=hm(now);return}if(e.id==='lunch'){const b=busyFor(st,day).find(b=>b.id==='lunch');st.lunch[day]={start:hm(b.s),len:Math.max(1,Math.floor((now-b.s)/MIN))};return}const b=st.blocks.find(b=>b.id===e.id);if(b.repeat&&b.repeat!=='none'){(b.skip=b.skip||[]).push(day);const s=at(day,hm(b.start));st.blocks.push({...b,id:uid(),repeat:'none',skip:[],start:s,end:Math.max(s+MIN,now)})}else b.end=Math.max(b.start+MIN,now)},'Time freed up.')},
  delblock(e){D.close();const b=st.blocks.find(b=>b.id===e.id);commit(()=>{if(b.src)st.ignored.push(b.id);else st.blocks=st.blocks.filter(x=>x!==b)},b.src?`Ignoring “${b.title}”.`:'Block deleted.')},
  skipblock(e){D.close();commit(()=>{const b=st.blocks.find(b=>b.id===e.id);(b.skip=b.skip||[]).push(e.day)},'Skipped that day.')},skiplunch(e){D.close();commit(()=>{st.lunch[e.day]=null},'Lunch block removed for that day.')},
  deltask(e){D.close();const t=task(e.id);commit(()=>{if(st.active&&st.active.task===t.id)st.active=null;st.tasks=st.tasks.filter(x=>x!==t)},`Deleted “${t.title}”.`)},
@@ -636,7 +664,7 @@ const acts={
  wipe(){dlg(`<h2>Erase everything?</h2><p>This removes every task, project, note and setting from this browser. Save a backup first if you might want them.</p>${foot('Erase everything')}`,()=>commit(()=>{st=fresh()},'Erased.'))}};
 document.addEventListener('click',e=>{const v=e.target.closest('nav button');if(v){view=v.dataset.v;render();return}const b=e.target.closest('[data-a]');if(b&&!b.disabled&&!justDragged)acts[b.dataset.a]({...b.dataset})});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=form(f);
-  if(f.id==='dform'){const fn=onOk;if(!fn){D.close();return}if($('#berr')&&at(o.day,o.z)<=at(o.day,o.a)){fn(o);return}D.close();fn(o)}
+  if(f.id==='dform'){const fn=onOk;if(!fn){D.close();return}if(dcheck){const m=dcheck(o);if(m){const e=$('#derr');e.textContent=m;e.hidden=false;return}}if($('#berr')&&at(o.day,o.z)<=at(o.day,o.a)){fn(o);return}D.close();fn(o)}
   else if(f.id==='capture'){const i=$('#cap'),p=parseCapture(i.value,st.projects,Date.now());if(!p.title)return;i.value='';hint();const t=mk({title:p.title,est:p.est,due:p.due,pri:p.pri,project:p.project});commit(()=>{if(p.newProject){const n={id:uid(),name:p.newProject,color:nextCol(),due:'',notes:'',log:[]};st.projects.push(n);t.project=n.id}st.tasks.push(t)},`Added “${t.title}”.`,{moves:t.id})}
   else if(f.id==='stepf'){const p=parseCapture(o.t,[],Date.now()),n=+f.dataset.n;if(!p.title)return;addTo={p:curProj,n};const t=mk({title:p.title,est:p.est,due:p.due,pri:p.pri,project:curProj,stage:n});commit(()=>st.tasks.push(t),`Added “${t.title}” to step ${n}.`,{moves:t.id});$('#stepf input').focus()}
   else if(f.id==='logf'){commit(()=>proj(curProj).log.push({t:Date.now(),text:o.u.trim()}),'Update saved.')}
@@ -646,7 +674,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=for
     const n={start:o.start,end:o.end,lunch:o.lunch,days,lunchOn:!!o.lunchOn,lunchMove:!!o.lunchMove,sound:!!o.sound,notify:!!o.notify,theme:o.theme};['lunchLen','focus','brk','longBrk','longEvery','before','after','cap'].forEach(k=>n[k]=+o[k]);if(n.notify&&'Notification'in window&&Notification.permission==='default')Notification.requestPermission();commit(()=>{st.settings={...st.settings,...n}},'Settings saved.',{moves:'x'})}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='cap')hint();if(t.dataset.note){task(t.dataset.note).notes=t.value;save()}if(t.dataset.pnote){proj(t.dataset.pnote).notes=t.value;save()}if(t.dataset.st)steps[t.dataset.st].t=t.value;if(t.dataset.sd)steps[t.dataset.sd].d=t.checked;if(t.name==='est'||t.name==='type')sugg()});
 document.addEventListener('keydown',e=>{if(e.target.id==='ns'&&e.key==='Enter'){e.preventDefault();acts.addstep()}if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!D.open){e.preventDefault();$('#cap').focus()}});
-document.addEventListener('change',async e=>{if(e.target.dataset.sort!==undefined){st.settings.sort=e.target.value;save();render();const x=$('[data-sort]');if(x)x.focus();return}if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
+document.addEventListener('change',async e=>{if(e.target.dataset.sort!==undefined){st.settings.sort=e.target.value;save();render();const x=$('[data-sort]');if(x)x.focus();return}if(e.target.name==='how')offMode();if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
   if(e.target.id==='icsf'){let r;try{r=parseICS(await f.text(),Date.now())}catch(x){return toast('That file couldn’t be read as a calendar.')}if(!r.events.length)return toast('No busy events in the next 4 weeks were found in that file.');putEvents(r.events,'file',`Imported ${r.events.length} events.${r.oddTz.length?' Some used an unknown time zone, so check their times.':''}`)}
   if(e.target.id==='resf')try{const n=migrate(JSON.parse(await f.text()));commit(()=>{st=n},'Backup restored.')}catch(x){toast('That isn’t a Daypace backup file.')}
   e.target.value=''});
