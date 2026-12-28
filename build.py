@@ -16,4 +16,5 @@ h=f'''<!DOCTYPE html>
 <script>{r('core.js')}
 {r('ui.js').replace("'use strict';",'',1)}</script></body></html>'''
 (ROOT/'daypace.html').write_text(h)
-print('Built daypace.html,', len(h), 'characters')
+(ROOT/'docs/index.html').write_text(h)  # what the web link opens
+print('Built daypace.html and docs/index.html,', len(h), 'characters')

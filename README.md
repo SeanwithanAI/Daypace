@@ -1,112 +1,126 @@
+<div align="center">
+
 # Daypace
 
-A day planner in one HTML file. It fits your tasks around meetings, adds breaks, and reschedules when something changes. There is no server and no tracking, and your tasks stay in your browser.
+**Day Planner: fits your tasks around your meetings, adds breaks, and reshuffles when the day changes**
 
-**Current version:** 12/28/2026 mk8
+![Version](https://img.shields.io/badge/version-2026--12--28%20mk8-2F43C9)
+![Single file](https://img.shields.io/badge/single%20file-HTML-1A2145)
+![No account needed](https://img.shields.io/badge/no%20sign--up-required-334155)
+![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a)
 
-![Today page: the current task with a time bar on the left, and the day's schedule with breaks and meetings on the right](docs/images/today.png)
+**[▶ Open it online](https://seanwithanai.github.io/Daypace/)** · nothing to install · your data stays on your device
 
-## Get started
+*by SeanwithanAI*
 
-1. Download `daypace.html` and open it in Edge, Chrome or Firefox.
-2. In **Settings**, set your work hours, lunch and break lengths.
-3. Type a task in the box at the top, like `Update switch list 45m by Fri !high #Network`.
+</div>
 
-The box understands a length (`45m`, `1h30m`), a due date (`by Fri`, `by 1/15`), a priority (`!high`, `!low`) and a project (`#Name`).
+![Today: the task you're working on with a shrinking time bar, next to the day's schedule with breaks and meetings](docs/screenshots/today.png)
 
-## What it does
+---
 
-| Feature | How it works |
+## Overview
+
+Daypace plans your day for you. Add a task with how long it takes and when it's due, and it finds a spot between your meetings, with breaks built in. When a meeting appears or a task runs long, everything after it moves, and a message tells you what moved. It's all in one HTML file, with nothing to install and no sign-up.
+
+## Features
+
+- **One thing at a time.** The Today page shows a single task to work on, with a time bar that shrinks as you go.
+- **A schedule that fixes itself.** Change a task's length, block time or finish early, and the rest of the day and week shifts. **Undo** puts it back.
+- **Important work first.** Work due today comes first, then high priority, then the nearest due date. High priority never makes another task miss a due date it could have met.
+- **Breaks built in.** By default, 10 minutes after up to 45 minutes of work, and 20 minutes after every third stretch. Change any of it in Settings.
+- **Block time.** Drag across the day for a meeting, or press **Block next 30 min** when something comes up. **I got interrupted** pauses your timer and makes room.
+- **Lunch that moves.** If a meeting overlaps lunch, lunch moves to right after it, or right before it (up to 3 hours later or 2 hours earlier).
+- **Time off.** Whole days or part of a day. Tasks due while you're away are planned for before you leave, and it tells you if they won't fit.
+- **Projects with steps.** Step 1, Step 2, Step 3 and so on, with any number of tasks in each. Each step waits for the one before it. Projects also have notes, dated updates and a progress bar.
+- **Late warnings.** You're told when something won't be finished by its due date, while there's still time to act.
+- **Learns your pace.** After three timed tasks of the same type, it compares your estimates with your actual times and suggests a better length.
+- **Quick add.** Type `Update switch list 45m by Fri !high #Network` for the length, due date, priority and project in one line.
+- **Works with Outlook.** Import a calendar file, or connect live with your Microsoft 365 admin's approval. See [Outlook and Copilot](#outlook-and-copilot).
+- **Help from Copilot.** Copy a ready-made request, paste the answer back, and review it before anything changes.
+- **Light, dark or automatic** colors, and a layout that fits a phone.
+- **Private by design.** No account, no tracking, no ads. The page contacts nothing unless you turn on live Outlook sync, and then only Microsoft.
+
+## Screenshots
+
+| Week | Project |
 |---|---|
-| Planning | Work due today goes first, then high priority, then the nearest due date. High priority never makes another task miss a due date it could have met. Long tasks are split into stretches. |
-| Breaks | 10 minutes after up to 45 minutes of work, and a longer one after every third stretch. All adjustable. |
-| Changing times | Use − and + on a task, or +5 and +15 while the timer runs. Everything after it shifts. |
-| Blocking time | Drag across the day, or press **Block time**. Tasks move later or to the next day. |
-| Lunch | If a meeting overlaps lunch, lunch moves after it, or before it. The limit is 3 hours later or 2 hours earlier. |
-| Time off | Whole days or part of a day. Tasks due while you're away are planned for before you leave, if they fit. |
-| Projects | Notes, dated updates, progress, and numbered steps. Each step waits for the one before it. |
-| Sorting | Sort a project's list by priority, due date or planned order. This doesn't change the schedule. |
-| Estimates | After three timed tasks of one type, it compares your estimates with your actual times. |
+| ![Week: tasks around meetings, a lunch that moved for a meeting, and a day off](docs/screenshots/week.png) | ![Project: numbered steps, notes and dated updates, with projects listed by due date](docs/screenshots/project.png) |
 
-## Pictures
+| Dark | On a phone |
+|---|---|
+| ![Today in dark colors](docs/screenshots/today-dark.png) | <img src="docs/screenshots/phone.png" alt="Today in a phone-size window" width="260"> |
 
-These use made-up tasks.
+<sub>Screenshots use made-up tasks.</sub>
 
-**Week.** Tasks fill the open time around meetings and skip the day off. On the first day, lunch moved because a meeting overlapped it.
+## Getting started
 
-![Week page with five days of tasks, breaks, meetings, lunch and a day off](docs/images/week.png)
+1. Open the [web link](https://seanwithanai.github.io/Daypace/), or download `daypace.html` and open it in your browser.
+2. In **Settings**, set your work hours, lunch and break lengths.
+3. Type your first task in the box at the top, or press **Try it with sample tasks**.
+4. Press **Start** on the task it suggests.
 
-**Projects.** Numbered steps, notes and dated updates. The project with the nearest due date is at the top of the list.
+## Opening it on your devices
 
-![Project page with three numbered steps, project notes and progress updates](docs/images/project.png)
+**Easiest: the web link.** Open **[seanwithanai.github.io/Daypace](https://seanwithanai.github.io/Daypace/)** on any phone, tablet or computer. It's this same app, served by GitHub, and it always has the newest version. Your tasks are saved in that browser on that device and aren't sent to GitHub.
 
-**Dark colors.** It matches your computer, or you can choose in Settings.
+**Your own copy.** Open `daypace.html` in the file list above and use the **Download raw file** button (↓). Keep it somewhere permanent, then double-click it. Always open the same file in the same browser.
 
-![Today page in dark colors](docs/images/today-dark.png)
-
-**Narrow screens.** The layout fits a phone-size window.
-
-<img src="docs/images/phone.png" alt="Today page in a phone-size window" width="300">
+**Moving to another device, or from a downloaded file to the web link:** each one keeps its own data. In the old one, use **Settings → Save a backup**. In the new one, use **Settings → Restore a backup**.
 
 ## Outlook and Copilot
 
 | Option | What it needs |
 |---|---|
-| Import a calendar file (`.ics`) | Nothing. It's a snapshot, so import again when meetings change. |
-| Copy a request to Copilot and paste the answer back | Access to Copilot. You review the answer before it's used. |
-| Live Outlook sync, read-only | An https address (or localhost) and a Microsoft Entra app registration with the delegated `Calendars.ReadBasic` permission. |
+| **Import a calendar file** (`.ics`) | Nothing. It's a snapshot, so import again when your meetings change. |
+| **Copilot, by copy and paste** | Access to Copilot. It can estimate tasks, or list your meetings if it can read your calendar. |
+| **Live Outlook sync** (read-only) | A Microsoft Entra app registration with the delegated `Calendars.ReadBasic` permission, and Daypace opened from an https address such as the web link. |
 
-Live sync has been tested only against a simulated Microsoft server, not a real account. The client and tenant IDs are entered in the app and aren't stored in this repository.
+Live sync has only been tested against a simulated Microsoft server so far, not a real account. The client and tenant IDs are entered in the app and never stored in this repo.
 
-## Your data
+## Where your data is stored
 
-- Tasks are saved unencrypted in the browser you use, not in this repository.
-- Clearing browser data can erase them. Use **Settings, Save a backup** regularly.
-- Before switching versions, save a backup. Then use only the newest version, because an older one can overwrite newer details.
-- Don't commit backups or calendar files. They contain real tasks and meetings. `.gitignore` skips `.ics` files and Daypace backups.
+In the browser you use, on that device only. It isn't encrypted, and clearing your browser's data erases it, so save a backup regularly.
 
-## Change it
+Backups and calendar files hold your real tasks and meetings, so don't add them to this repo. `.gitignore` skips `.ics` files and Daypace backups.
+
+## Building from source
 
 | Path | What it is |
 |---|---|
-| `src/core.js` | Scheduling, time off, lunch moves, calendar import and export |
-| `src/ui.js` | Pages, dialogs, timer, Outlook sync, version list |
-| `src/style.css` | Appearance, light and dark |
-| `build.py` | Combines `src` and the font into `daypace.html` |
+| `src/` | The scheduler (`core.js`), the pages (`ui.js`) and the styles (`style.css`) |
+| `build.py` | Combines them into `daypace.html` and `docs/index.html` (what the web link opens) |
 | `test/test.py` | Browser tests |
-| `docs/screenshots.py` | Retakes the pictures in this README, using made-up tasks |
+| `tools/screenshots.py` | Retakes the screenshots with made-up tasks |
 
-Edit the files in `src`, not `daypace.html`, because the build replaces it. The build needs only Python 3. The tests also need Playwright for Python with its Chromium browser.
+Edit the files in `src/`, not the built HTML. Building needs only Python 3. The tests and screenshots also need Playwright for Python with Chromium.
 
 ```
 python3 build.py
 python3 test/test.py
 ```
 
-### Release a new version
+For a release, add the version to the top of `VERSIONS` in `src/ui.js`, update the version check in `test/test.py`, then update the badge and changelog here.
 
-1. Add the version and a short description to the top of `VERSIONS` in `src/ui.js`.
-2. Update the version check in `test/test.py`.
-3. Build, then run the tests.
-4. Update **Current version** and the table below.
-5. If the look changed, run `python3 docs/screenshots.py` to retake the pictures.
-6. Commit with the version name first, like `12/28/2026 mk7: Added time off`.
+## Versioning
 
-Versions are named by date and revision. Numbering restarts at mk1 each day.
+Releases are named with their date and a number: `mk1`, `mk2`, `mk3`… The count starts over each day. The version is also shown inside the app. Your data isn't stored in the file, so a new release keeps it, but save a backup first and don't go back to an older version afterwards.
 
-## Versions
+### Changelog
 
-| Version | What changed |
+| Version | Notes |
 |---|---|
-| 12/28/2026 mk8 | High priority and the nearest due dates are scheduled soonest. Project list sorted by due date |
-| 12/28/2026 mk7 | Time off, for whole days or part of a day |
-| 12/28/2026 mk6 | Lunch moves around meetings that overlap it |
-| 12/28/2026 mk5 | Sorting in projects and No project. Fixed lowercase day names |
-| 12/28/2026 mk4 | Step 1, Step 2, Step 3 and so on, with any number of tasks in each |
-| 12/28/2026 mk3 | Technical as a type of work. Version names |
-| 12/28/2026 mk2 | Ordered first steps in projects (not in this history) |
-| 12/28/2026 mk1 | First version (not in this history) |
+| **2026-12-28 mk8** | **Important work first.** High-priority tasks and the nearest due dates are scheduled soonest, without making anything else late. The project list puts the nearest due date at the top. |
+| **2026-12-28 mk7** | **Time off** for whole days or part of a day. Work due while you're away is planned for before you leave. |
+| **2026-12-28 mk6** | **Lunch moves** after or before a meeting that overlaps it. |
+| **2026-12-28 mk5** | **Sort** a project's tasks by priority, due date or planned order, including No project. Fixed lowercase day names. |
+| **2026-12-28 mk4** | **Numbered steps.** Projects have Step 1, Step 2, Step 3 and so on, with any number of tasks in each. |
+| **2026-12-28 mk3** | **Technical** added as a type of work. Version names added. |
+| **2026-12-28 mk2** | Ordered first steps in projects. |
+| **2026-12-28 mk1** | First release. |
 
-## Font license
+## Credits
 
-Atkinson Hyperlegible Next is under the SIL Open Font License 1.1. See `fonts/OFL.txt`.
+The font is [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), built into the file and used under the [SIL Open Font License 1.1](fonts/OFL.txt).
+
+<div align="center"><sub>Daypace · Day Planner · by SeanwithanAI</sub></div>

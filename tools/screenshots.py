@@ -1,8 +1,8 @@
-"""Retake the README pictures with made-up tasks: python3 docs/screenshots.py"""
+"""Retake the README pictures with made-up tasks: python3 tools/screenshots.py"""
 import datetime, pathlib
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / 'docs/images'
+OUT = ROOT / 'docs/screenshots'
 DATA = """()=>{const D=n=>addDays('2027-01-11',n);
  const P=(id,name,i,due,notes,log)=>({id,name,color:COL[i],due,notes,log:log||[]});
  st=fresh();st.settings.sound=false;st.lastBackup=Date.now();
