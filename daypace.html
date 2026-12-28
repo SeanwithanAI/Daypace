@@ -83,9 +83,9 @@ main{padding:.5rem 1.5rem 5rem;max-width:1500px;margin:auto}
 .plist button[aria-current=true]{background:var(--panel);border-color:var(--line)}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:.35rem}.bar i{display:block;height:100%;background:var(--c,var(--accent))}
 .pcols{display:grid;grid-template-columns:minmax(0,3fr) minmax(240px,2fr);gap:2.5rem;margin-top:1.4rem}
-.firsts{margin-bottom:1.8rem}.firsts form{margin-top:.6rem}
+.stp{padding-bottom:.9rem}.stp form{margin:.4rem 0 0 2.6rem}.stp>.list{margin-left:2.6rem}
 .fs{display:flex;gap:.7rem;align-items:flex-start;border-top:1px solid var(--line);padding:.2rem 0}.fs:first-child{border-top:0}
-.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.92rem;background:var(--busy);color:var(--busyink);flex:none;margin-top:.55rem}
+.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.92rem;background:var(--busy);color:var(--busyink);flex:none}
 .cur .num{background:var(--accent);color:var(--on)}
 .mv{display:grid;flex:none;margin-top:.35rem}.mv button{min-height:28px;width:32px;padding:0;border-color:transparent;background:none;color:var(--soft)}
 .log li{border-top:1px solid var(--line);padding:.6rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -136,22 +136,18 @@ function busyFor(st,day){
 }
 const dueOf=(st,t)=>{if(t.due)return t.due;const p=st.projects.find(p=>p.id===t.project);return p&&p.due||''};
 const remOf=t=>t.done?0:Math.max(t.est-t.spent,t.spent?15:5);
-/* first steps: in a project, step 2 waits for step 1, and every other task waits for all first steps */
-const isFirst=(st,t)=>!!t.first&&st.projects.some(p=>p.id===t.project);
-const bySeq=(a,b)=>(a.seq||0)-(b.seq||0)||a.created-b.created;
-function blockers(st,t){
-  if(!t.project||!st.projects.some(p=>p.id===t.project))return[];
-  const f=st.tasks.filter(x=>x.project===t.project&&x.first&&!x.done&&x!==t);
-  return (t.first?f.filter(x=>bySeq(x,t)<0):f).sort(bySeq);
-}
+/* steps: a task in step 3 waits for everything in steps 1 and 2 of its project; stage 0 can happen any time */
+const stageOf=(st,t)=>t.stage>0&&st.projects.some(p=>p.id===t.project)?t.stage:0;
+const blockers=(st,t)=>{const n=stageOf(st,t);return n<2?[]:st.tasks.filter(x=>x.project===t.project&&!x.done&&x.stage>0&&x.stage<n).sort((a,b)=>a.stage-b.stage||a.created-b.created)};
+const maxStage=(st,p)=>Math.max(0,...st.tasks.filter(t=>t.project===p).map(t=>t.stage||0));
 function ordered(st){
-  // a first step is as urgent as the most urgent task waiting on it
+  // a task is as urgent as the most urgent task waiting on it
   const open=st.tasks.filter(t=>!t.done),u=new Map(open.map(t=>[t,{pin:!!t.pin,due:dueOf(st,t)||'9999',pri:t.pri}]));
   for(const t of open)for(const b of blockers(st,t)){const x=u.get(b),y=u.get(t);x.pin=x.pin||!!t.pin;const d=dueOf(st,t)||'9999';if(d<x.due)x.due=d;x.pri=Math.min(x.pri,t.pri)}
   ordered.urgency=u;
   return open.sort((a,b)=>{const x=u.get(a),y=u.get(b);
     if(x.pin!==y.pin)return x.pin?-1:1;
-    return x.due<y.due?-1:x.due>y.due?1:x.pri-y.pri||(isFirst(st,b)?1:0)-(isFirst(st,a)?1:0)||(a.first&&b.first&&a.project===b.project?bySeq(a,b):a.created-b.created)});
+    return x.due<y.due?-1:x.due>y.due?1:x.pri-y.pri||(stageOf(st,a)||1)-(stageOf(st,b)||1)||a.created-b.created});
 }
 /* ---- the scheduler: due dates first, focus chunks, breaks, around busy time ---- */
 function buildPlan(st,now,horizon=90){
@@ -340,7 +336,7 @@ const KEY='daypace-v1',$=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'')
 let st=fresh(),plan,view='today',curProj=null,undo=null,saveOK=true,pending=null,token=null,moreTime='';
 const COL=['#3F6FE0','#C2447E','#18867A','#B8660F','#7A4FCB','#4B7F22','#B53B3B','#317C9E'];
 const nextCol=()=>COL.find(c=>!st.projects.some(p=>p.color===c))||COL[st.projects.length%COL.length];
-const VERSIONS=[['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
+const VERSIONS=[['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
 const TYPES=['Technical','Focused work','Admin','Support','Planning','Communication','Other'];
 const tm=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
 const dl=(day,long)=>{const t=ymd(Date.now());return day===t?'Today':day===addDays(t,1)?'Tomorrow':new Date(at(day,'12:00')).toLocaleDateString('en-US',{weekday:long?'long':'short',month:'short',day:'numeric'})};
@@ -352,6 +348,10 @@ function migrate(o){const f=fresh();if(!o||!Array.isArray(o.tasks)||!Array.isArr
   const r={...f,...o,settings:{...f.settings,...o.settings},cloud:{...f.cloud,...o.cloud}};
   for(const k of ['blocks','sessions','ignored'])if(!Array.isArray(r[k]))r[k]=[];
   r.tasks=r.tasks.filter(t=>t&&t.id).map(t=>({steps:[],notes:'',spent:0,pri:2,est:30,due:'',type:'Other',project:'',created:0,...t,id:String(t.id).replace(/\W/g,''),est:+t.est||30,spent:+t.spent||0}));
+  for(const p of r.projects){ // mk2 and mk3 had one list of first steps: keep the same order as steps
+    const x=r.tasks.filter(t=>t.project===p.id),f=x.filter(t=>t.first&&t.stage===undefined).sort((a,b)=>(a.seq||0)-(b.seq||0)||a.created-b.created);
+    if(f.length){f.forEach((t,i)=>t.stage=i+1);x.forEach(t=>{if(t.stage===undefined)t.stage=f.length+1})}}
+  r.tasks.forEach(t=>{t.stage=Math.max(0,Math.floor(+t.stage||0));delete t.first;delete t.seq});
   r.projects.forEach(p=>{p.color=safeColor(p.color);p.log=p.log||[];p.id=String(p.id).replace(/\W/g,'')});return r}
 function load(){try{const r=localStorage.getItem(KEY);if(r)st=migrate(JSON.parse(r))}catch(e){saveOK=false}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));saveOK=true}catch(e){saveOK=false}}
@@ -392,11 +392,11 @@ function taskRow(t,o={}){const f=plan.first[t.id],s=t.steps.filter(x=>x.d).lengt
   return `<li class="task ${t.done?'done':''}"><input type="checkbox" data-a="toggle" data-id="${t.id}" ${t.done?'checked':''} aria-label="Mark ${esc(t.title)} done">
   <div class="grow"><button class="name" data-a="edit" data-id="${t.id}">${esc(t.title)}</button><div class="meta">
   ${!o.noProj&&proj(t.project)?`<span><i class="dot" style="background:${pc(t)}"></i>${esc(proj(t.project).name)}</span>`:''}
-  ${t.done?`<span>Took ${dur(t.spent)}, planned ${dur(t.est0)}</span>`:`${due(t)}${t.pin?'<span>Doing first</span>':t.pri===1?'<span>High priority</span>':''}${f?`<span>Starts ${dl(ymd(f)).replace(/^T/,'t')}, ${tm(f)}</span>`:''}${t.spent?`<span>${dur(t.spent)} worked</span>`:''}${waitText(t)}${!o.noProj&&isFirst(st,t)?'<span>First step</span>':''}`}
+  ${t.done?`<span>Took ${dur(t.spent)}, planned ${dur(t.est0)}</span>`:`${due(t)}${t.pin?'<span>Doing first</span>':t.pri===1?'<span>High priority</span>':''}${f?`<span>Starts ${dl(ymd(f)).replace(/^T/,'t')}, ${tm(f)}</span>`:''}${t.spent?`<span>${dur(t.spent)} worked</span>`:''}${waitText(t)}${!o.noProj&&stageOf(st,t)?`<span>Step ${t.stage}</span>`:''}`}
   ${t.steps.length?`<span>${s} of ${t.steps.length} steps</span>`:''}</div></div>
   ${t.done?'':`<div class="step"><button data-a="est" data-id="${t.id}" data-n="-1" aria-label="Less time for ${esc(t.title)}">−</button><b>${dur(t.est)}</b><button data-a="est" data-id="${t.id}" data-n="1" aria-label="More time for ${esc(t.title)}">+</button></div>${o.start&&!blockers(st,t).length?`<button data-a="start" data-id="${t.id}">Start</button>`:''}`}</li>`}
-const waitText=t=>{const b=blockers(st,t);return b.length?`<span>Waiting on ${esc(b[b.length-1].title)}${b.length>1?` and ${b.length-1} earlier`:''}</span>`:''};
-const unlockText=t=>{if(!isFirst(st,t)||t.done)return'';const n=st.tasks.filter(x=>x.project===t.project&&!x.done&&x!==t&&blockers(st,x).every(b=>b===t)&&blockers(st,x).length);return n.length?n.length===1?` “${n[0].title}” can start now.`:` ${n.length} waiting tasks can start now.`:''};
+const waitText=t=>{const b=blockers(st,t);return b.length?`<span>Waiting on ${b.length===1?esc(b[0].title):b.length+' tasks in earlier steps'}</span>`:''};
+const unlockText=t=>{if(!stageOf(st,t)||t.done)return'';const n=st.tasks.filter(x=>x.project===t.project&&!x.done&&x!==t&&blockers(st,x).every(b=>b===t)&&blockers(st,x).length);return n.length?n.length===1?` “${n[0].title}” can start now.`:` ${n.length} waiting tasks can start now.`:''};
 const stepList=t=>t.steps.map((s,i)=>`<label class="c"><input type="checkbox" data-a="step" data-id="${t.id}" data-i="${i}" ${s.d?'checked':''}><span ${s.d?'class="soft" style="text-decoration:line-through"':''}>${esc(s.t)}</span></label>`).join('');
 function tl(d,scale,o={}){
   const s=st.settings,now=Date.now(),isT=d.day===ymd(now);
@@ -450,14 +450,18 @@ function vWeek(){const ds=plan.days.slice(0,12).filter(d=>d.work||d.segs.length|
   return `<div class="row" style="margin-bottom:1rem"><div class="grow"><h2>Next ${ds.length} days</h2><p class="soft small">Drag on any day to block time. Select a task to change it.</p></div><button data-a="newblock">Block time</button></div><div class="week" style="grid-template-columns:3.6rem repeat(${ds.length},minmax(150px,1fr))"><div><h3 style="padding:.2rem 0 .6rem">&nbsp;<br><span class="small">&nbsp;</span></h3><div class="gut">${h}</div></div>
   ${ds.map(d=>{const m=d.segs.filter(g=>g.kind==='task').reduce((a,g)=>a+(g.e-g.s)/MIN,0);return `<div class="daycol"><h3>${dl(d.day)}<br><span class="soft small" style="font-weight:400">${m?dur(m)+' planned':'Open'}</span></h3>${tl(d,1.1,{range:r(d.day),labels:false})}</div>`}).join('')}</div>`}
 const prog=ts=>{const w=ts.reduce((a,t)=>a+t.est,0);return w?Math.round(ts.reduce((a,t)=>a+(t.done?t.est:t.steps.length?t.est*t.steps.filter(s=>s.d).length/t.steps.length:Math.min(t.spent,t.est*.9)),0)/w*100):0};
-function firstSteps(p,ts){const f=ts.filter(t=>t.first).sort(bySeq);
-  return `<section class="firsts"><h3>First steps</h3><p class="soft small">These happen in order. Everything else in the project waits until they’re done.</p>
-  ${f.length?`<ol class="list">${f.map((t,i)=>`<li class="fs ${t.done?'':blockers(st,t).length?'':'cur'}"><span class="num" aria-hidden="true">${i+1}</span><ul class="list grow">${taskRow(t,{noProj:1})}</ul><span class="mv"><button data-a="mvstep" data-id="${t.id}" data-n="-1" ${i?'':'disabled'} aria-label="Move ${esc(t.title)} earlier">↑</button><button data-a="mvstep" data-id="${t.id}" data-n="1" ${i<f.length-1?'':'disabled'} aria-label="Move ${esc(t.title)} later">↓</button></span></li>`).join('')}</ol>`:''}
-  <form id="firstf" class="row"><input class="grow" style="width:auto" name="t" required maxlength="200" autocomplete="off" aria-label="Add a first step" placeholder="Add a first step, like: Get approval 20m"><button>Add step</button></form></section>`}
+let addTo=null; // which step has its quick-add box open
+function stepsView(p,ts){
+  const top=maxStage(st,p.id),n=Math.max(top,1,addTo&&addTo.p===p.id?addTo.n:0),cur=Math.min(...ts.filter(t=>t.stage&&!t.done).map(t=>t.stage));let h='';
+  for(let i=1;i<=n;i++){const x=ts.filter(t=>t.stage===i),o=ordered(st).filter(t=>x.includes(t)),d=x.filter(t=>t.done),open=addTo?addTo.p===p.id&&addTo.n===i:!top;
+    h+=`<section class="stp ${i===cur?'cur':''}"><div class="row"><span class="num" aria-hidden="true">${i}</span><h3>Step ${i}</h3><span class="soft small grow">${x.length?d.length===x.length?'Done':`${d.length} of ${x.length} done${i>cur?`, starts after step ${i-1}`:''}`:'Nothing here yet'}</span>${!x.length&&i<top?`<button class="plain" data-a="rmstage" data-n="${i}">Remove step</button>`:''}${open?'':`<button class="plain" data-a="addto" data-n="${i}" aria-label="Add a task to step ${i}">Add task</button>`}</div>
+    <ul class="list">${[...o,...d].map(t=>`<li class="fs"><ul class="list grow">${taskRow(t,{noProj:1})}</ul><span class="mv"><button data-a="mvstep" data-id="${t.id}" data-n="-1" ${i>1?'':'disabled'} aria-label="Move ${esc(t.title)} to step ${i-1}" title="Move to step ${i-1}">↑</button><button data-a="mvstep" data-id="${t.id}" data-n="1" ${i<top||x.length>1?'':'disabled'} aria-label="Move ${esc(t.title)} to step ${i+1}" title="Move to step ${i+1}">↓</button></span></li>`).join('')}</ul>
+    ${open?`<form id="stepf" class="row" data-n="${i}"><input class="grow" style="width:auto" name="t" required maxlength="200" autocomplete="off" aria-label="Add a task to step ${i}" placeholder="What happens in step ${i}? Like: Get approval 20m"><button>Add</button></form>`:''}</section>`}
+  return `<p class="soft small" style="margin-bottom:.6rem">Each step waits until the one before it is done.</p>${h}${n===top&&top?`<button data-a="addto" data-n="${n+1}">Add step ${n+1}</button>`:''}`}
 function vProj(){
   if(curProj===null||(curProj&&!proj(curProj)))curProj=(st.projects.find(p=>!p.archived)||{id:''}).id;
   const p=proj(curProj),ts=st.tasks.filter(t=>p?t.project===p.id:!proj(t.project)),open=ordered(st).filter(t=>ts.includes(t)),dn=ts.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
-  const rest=open.filter(t=>!isFirst(st,t)),dnR=dn.filter(t=>!isFirst(st,t));
+  const rest=open.filter(t=>!stageOf(st,t)),dnR=dn.filter(t=>!stageOf(st,t));
   const item=(id,name,x,c)=>{const pr=prog(x),n=x.filter(t=>!t.done).length;return `<button data-a="proj" data-id="${id}" aria-current="${id===curProj}"><span class="row"><i class="dot" style="background:${c}"></i><span class="grow" style="overflow-wrap:anywhere">${esc(name)}</span><span class="soft small">${n} open</span></span>${id?`<div class="bar" style="--c:${c}"><i style="width:${pr}%"></i></div>`:''}</button>`};
   const end=Math.max(0,...open.map(t=>plan.finish[t.id]||0));
   return `<div class="proj"><aside class="plist stack" style="align-content:start;gap:.3rem"><div class="row"><h2 class="grow">Projects</h2><button data-a="newproj">New project</button></div>
@@ -465,7 +469,7 @@ function vProj(){
   ${st.projects.some(p=>p.archived)?`<details><summary>Archived</summary>${st.projects.filter(p=>p.archived).map(p=>item(p.id,p.name,st.tasks.filter(t=>t.project===p.id),p.color)).join('')}</details>`:''}</aside>
   <section>${p?`<div class="row"><h2 class="grow" style="font-size:1.7rem">${esc(p.name)}</h2><button data-a="editproj" data-id="${p.id}">Edit project</button></div>
   <div class="bar" style="--c:${p.color};height:14px;margin:.7rem 0 .4rem"><i style="width:${prog(ts)}%"></i></div><p class="soft">${prog(ts)}% done, ${dn.length} of ${ts.length} tasks finished.${p.due?` Due ${dl(p.due)}.`:''}${end?` <span class="${p.due&&ymd(end)>p.due?'late':''}">On pace to finish ${dl(ymd(end)).replace(/^T/,'t')}.</span>`:''}</p>`:'<h2 style="font-size:1.7rem">No project</h2><p class="soft">Tasks you haven’t filed yet.</p>'}
-  <div class="pcols"><div>${p?firstSteps(p,ts):''}<div class="row"><h3 class="grow">${p&&ts.some(t=>t.first)?'After the first steps':'Tasks'}</h3><button data-a="newtask" data-id="${curProj}">Add task</button></div><ul class="list">${rest.map(t=>taskRow(t,{noProj:1})).join('')||'<li class="soft" style="padding:.7rem 0">No open tasks here.</li>'}</ul>${dnR.length?`<details><summary>Finished (${dnR.length})</summary><ul class="list">${dnR.map(t=>taskRow(t,{noProj:1})).join('')}</ul></details>`:''}</div>
+  <div class="pcols"><div>${p?`<h3>Steps</h3>${stepsView(p,ts)}<div style="height:1.8rem"></div>`:''}<div class="row"><h3 class="grow">${p?'Any time':'Tasks'}</h3><button data-a="newtask" data-id="${curProj}">Add task</button></div><ul class="list">${rest.map(t=>taskRow(t,{noProj:1})).join('')||`<li class="soft" style="padding:.7rem 0">${p?'Tasks that don’t depend on a step go here.':'No open tasks here.'}</li>`}</ul>${dnR.length?`<details><summary>Finished (${dnR.length})</summary><ul class="list">${dnR.map(t=>taskRow(t,{noProj:1})).join('')}</ul></details>`:''}</div>
   ${p?`<div class="stack" style="align-content:start"><label class="f">Project notes<textarea rows="6" data-pnote="${p.id}" placeholder="Goal, people, links, decisions">${esc(p.notes)}</textarea></label><form id="logf" class="stack"><label class="f">Add a progress update<textarea name="u" rows="2" required placeholder="What changed since last time?"></textarea></label><div><button>Save update</button></div></form><ul class="list log">${[...p.log].map((l,i)=>[l,i]).reverse().map(([l,i])=>`<li><div class="row small soft"><span class="grow">${new Date(l.t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}, ${tm(l.t)}</span><button class="plain" data-a="dellog" data-i="${i}" aria-label="Delete this update">Delete</button></div>${esc(l.text)}</li>`).join('')}</ul></div>`:''}</div></section></div>`}
 const secure=()=>location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const redirect=()=>location.origin+location.pathname;
@@ -521,17 +525,16 @@ function taskDlg(id,proj0){const t=id?task(id):{title:'',project:proj0||'',type:
   dlg(`<h2>${id?'Edit task':'Add task'}</h2><label class="f">Task<input name="title" value="${esc(t.title)}" required maxlength="200" ${id?'':'autofocus'}></label><div class="fields">
   <label class="f">How long it should take (min)<input name="est" type="number" min="5" max="6000" value="${t.est}" required><span class="row">${[15,30,60,120].map(m=>`<button type="button" data-a="setest" data-n="${m}" style="min-height:34px;padding:.1rem .6rem">${dur(m)}</button>`).join('')}</span></label>
   <label class="f">Due date<input name="due" type="date" value="${t.due}"><span class="small soft">Dated tasks go before undated ones.</span></label><div id="sugg" class="full" hidden></div>
-  <label class="f">Project<select name="project">${projOpts(t.project)}</select></label><label class="f">Type of work<select name="type">${TYPES.map(k=>`<option ${k===t.type?'selected':''}>${k}</option>`).join('')}</select></label>
+  <label class="f">Project<select name="project">${projOpts(t.project)}</select></label><label class="f">Step in the project<select name="stage">${stageOpts(t.project,t.stage||0)}</select></label><label class="f">Type of work<select name="type">${TYPES.map(k=>`<option ${k===t.type?'selected':''}>${k}</option>`).join('')}</select></label>
   <label class="f">Priority<select name="pri">${[[1,'High'],[2,'Normal'],[3,'Low']].map(([a,b])=>`<option value="${a}" ${a===t.pri?'selected':''}>${b}</option>`).join('')}</select></label><label class="f">Don’t start before<input name="notBefore" type="date" value="${t.notBefore||''}"></label>
-  <label class="c full"><input type="checkbox" name="pin" ${t.pin?'checked':''}>Do this first, ahead of due dates</label>
-  <label class="c full"><input type="checkbox" name="first" ${t.first?'checked':''}><span>This is a first step: the rest of its project waits for it</span></label></div>
-  <div class="stack"><h3>Checklist inside this task</h3><div id="steps" class="stack" style="gap:.4rem">${stepEd()}</div><div class="row"><input id="ns" class="grow" style="width:auto" placeholder="Small first step" aria-label="New step"><button type="button" data-a="addstep">Add step</button></div></div>
+  <label class="c full"><input type="checkbox" name="pin" ${t.pin?'checked':''}>Do this first, ahead of due dates</label></div>
+  <div class="stack"><h3>Checklist inside this task</h3><div id="steps" class="stack" style="gap:.4rem">${stepEd()}</div><div class="row"><input id="ns" class="grow" style="width:auto" placeholder="Small, easy piece to start with" aria-label="New checklist item"><button type="button" data-a="addstep">Add item</button></div></div>
   <label class="f">Notes<textarea name="notes" rows="4">${esc(t.notes)}</textarea></label>${t.spent?`<p class="soft small">${dur(t.spent)} worked so far.</p>`:''}
   ${foot(id?'Save task':'Add task',id?`${t.done?'':`<button type="button" data-a="start" data-id="${id}">Start now</button>`}<button type="button" class="danger" data-a="deltask" data-id="${id}">Delete</button>`:'')}`,f=>{
-    const ns=$('#ns').value.trim();if(ns)steps.push({t:ns,d:false});const o={title:f.title.trim()||t.title||'Untitled',est:+f.est,due:f.due,project:f.project,type:f.type,pri:+f.pri,notBefore:f.notBefore,pin:!!f.pin,first:!!f.first,seq:f.first?(t.first&&t.project===f.project?t.seq:nextSeq(f.project)):0,notes:f.notes,steps:steps.filter(s=>s.t.trim())};
+    const ns=$('#ns').value.trim();if(ns)steps.push({t:ns,d:false});const o={title:f.title.trim()||t.title||'Untitled',est:+f.est,due:f.due,project:f.project,type:f.type,pri:+f.pri,notBefore:f.notBefore,pin:!!f.pin,stage:f.project?+f.stage:0,notes:f.notes,steps:steps.filter(s=>s.t.trim())};
     commit(()=>{if(id){if(!t.spent)t.est0=o.est;Object.assign(t,o)}else st.tasks.push(mk(o))},id?'Saved.':`Added “${o.title}”.`,{moves:id||'new'})});sugg()}
-const nextSeq=p=>Math.max(0,...st.tasks.filter(t=>t.project===p&&t.first).map(t=>t.seq||0))+1;
-const mk=o=>({id:uid(),title:'',project:'',type:'Other',est:30,due:'',pri:2,pin:false,notBefore:'',notes:'',steps:[],spent:0,done:false,created:Date.now()+st.tasks.length/1000,...o,est0:o.est||30});
+const stageOpts=(p,v)=>`<option value="0">${p?'Any time':'Pick a project first'}</option>`+(p?Array.from({length:Math.max(maxStage(st,p)+1,v)},(_,i)=>`<option value="${i+1}" ${i+1===v?'selected':''}>Step ${i+1}</option>`).join(''):'');
+const mk=o=>({id:uid(),title:'',project:'',type:'Other',est:30,due:'',pri:2,pin:false,notBefore:'',notes:'',steps:[],stage:0,spent:0,done:false,created:Date.now()+st.tasks.length/1000,...o,est0:o.est||30});
 function sugg(){const s=$('#sugg');if(!s)return;const f=form($('#dform')),r=ratio(f.type),e=r&&Math.round(f.est*r.x/5)*5;s.hidden=!(r&&Math.abs(r.x-1)>.12&&e!==+f.est);if(!s.hidden)s.innerHTML=`<div class="row small"><span class="grow">Your last ${r.n} “${esc(f.type)}” tasks ran ${r.x.toFixed(1)}× your estimate.</span><button type="button" data-a="setest" data-n="${e}">Use ${dur(e)}</button></div>`}
 function blockDlg(o){const b=o.id?st.blocks.find(b=>b.id===o.id):null,s=b?(b.repeat&&b.repeat!=='none'?at(o.day,hm(b.start)):b.start):o.s,e=b?s+(b.end-b.start):o.e;
   dlg(`<h2>${b?'Change blocked time':'Block time'}</h2><div class="fields"><label class="f">What for<select name="kind">${[['meeting','Meeting'],['lunch','Lunch'],['other','Something else']].map(([k,l])=>`<option value="${k}" ${b&&b.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Name (optional)<input name="title" value="${esc(b?b.title:'')}" maxlength="200"></label><label class="f full">Day<input type="date" name="day" value="${ymd(s)}" required></label><label class="f">From<input type="time" name="a" value="${hm(s)}" required></label><label class="f">To<input type="time" name="z" value="${hm(e)}" required></label>
@@ -576,7 +579,7 @@ function review(txt){let r;try{r=parseCopilot(txt)}catch(e){toast(e.message);ret
     const ev=r.ev.filter((e,i)=>f['e'+i]);if(ev.length)putEvents(ev,'copilot',`Added ${ev.length} events.`)})}
 function dlFile(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function sample(){const t=ymd(Date.now()),P=(name,due,i)=>({id:uid(),name,color:COL[i],due,notes:'',log:[]}),a=P('Laptop refresh',addDays(t,9),0),b=P('Help desk guide','',2);a.notes='Sample project. 24 laptops, one per desk.';a.log=[{t:Date.now()-DAY,text:'Vendor confirmed the delivery date.'}];
-  commit(()=>{st.projects.push(a,b);[['Image the first six laptops',90,a.id,addDays(t,1),1,'Focused work',['Plug in the first laptop','Start the image','Check drivers','Label and log it']],['Email desk assignments',15,a.id,'',2,'Communication',[]],['Draft password reset page',60,b.id,'',2,'Focused work',['Open last year’s version','List what changed']],['Review ticket backlog',30,'',t,2,'Admin',[]],['Order spare chargers',10,a.id,'',3,'Admin',[]],['Collect screenshots',45,b.id,'',3,'Focused work',[]]].forEach(([title,est,project,due,pri,type,s])=>st.tasks.push(mk({title,est,project,due,pri,type,steps:s.map(t=>({t,d:false}))})))},'Added sample tasks.')}
+  commit(()=>{st.projects.push(a,b);[['Image the first six laptops',90,a.id,addDays(t,1),1,'Focused work',['Plug in the first laptop','Start the image','Check drivers','Label and log it'],2],['Email desk assignments',15,a.id,'',2,'Communication',[],3],['Draft password reset page',60,b.id,'',2,'Focused work',['Open last year’s version','List what changed']],['Review ticket backlog',30,'',t,2,'Admin',[]],['Order spare chargers',10,a.id,'',3,'Admin',[],1],['Collect screenshots',45,b.id,'',3,'Focused work',[]]].forEach(([title,est,project,due,pri,type,s,stage])=>st.tasks.push(mk({title,est,project,due,pri,type,stage:stage||0,steps:s.map(t=>({t,d:false}))})))},'Added sample tasks.')}
 
 /* ---- events ---- */
 const nextWork=()=>{let d=addDays(ymd(Date.now()),1);for(let i=0;i<7&&!st.settings.days.includes(dow(d));i++)d=addDays(d,1);return d};
@@ -599,8 +602,9 @@ const acts={
  delproj(e){D.close();const p=proj(e.id);commit(()=>{st.projects=st.projects.filter(x=>x!==p);st.tasks.forEach(t=>{if(t.project===p.id)t.project=''})},`Deleted “${p.name}”. Its tasks are under No project.`)},
  dellog(e){commit(()=>{proj(curProj).log.splice(+e.i,1)},'Update deleted.')},
  setest(e){$('[name=est]',D).value=e.n;sugg()},addstep(){const n=$('#ns');if(n.value.trim()){steps.push({t:n.value.trim(),d:false});n.value='';$('#steps').innerHTML=stepEd()}n.focus()},rmstep(e){steps.splice(+e.i,1);$('#steps').innerHTML=stepEd()},
- mvstep(e){const t=task(e.id),f=st.tasks.filter(x=>x.project===t.project&&x.first).sort(bySeq),i=f.indexOf(t),j=i+ +e.n;if(!f[j])return;commit(()=>{[f[i],f[j]]=[f[j],f[i]];f.forEach((x,k)=>x.seq=k+1)})},
- proj(e){curProj=e.id;render()},newproj(){projDlg()},editproj(e){projDlg(e.id)},more(){moreTime=!moreTime;render()},sample,
+ mvstep(e){const t=task(e.id),n=t.stage+ +e.n;if(n<1)return;commit(()=>{t.stage=n},`Moved “${t.title}” to step ${n}.`)},
+ addto(e){addTo={p:curProj,n:+e.n};render();const i=$('#stepf input');if(i)i.focus()},rmstage(e){commit(()=>st.tasks.forEach(t=>{if(t.project===curProj&&t.stage>+e.n)t.stage--}),'Step removed.')},
+ proj(e){addTo=null;curProj=e.id;render()},newproj(){projDlg()},editproj(e){projDlg(e.id)},more(){moreTime=!moreTime;render()},sample,
  ics(){$('#icsf').click()},clearcal(){commit(()=>{st.blocks=st.blocks.filter(b=>!b.src);st.ignored=[]},'Removed imported events.')},export(){dlFile('daypace-plan.ics',makeICS(st,plan),'text/calendar');toast('Downloaded your plan. Open it in Outlook to import.')},
  cp(e){if(e.k==='est'&&!ordered(st).length)return toast('Add a task first.');copy(prompt(e.k))},
  backup(){st.lastBackup=Date.now();save();dlFile(`daypace-backup-${ymd(Date.now())}.json`,JSON.stringify(st),'application/json');render()},restore(){$('#resf').click()},
@@ -609,7 +613,7 @@ document.addEventListener('click',e=>{const v=e.target.closest('nav button');if(
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=form(f);
   if(f.id==='dform'){const fn=onOk;if(!fn){D.close();return}if($('#berr')&&at(o.day,o.z)<=at(o.day,o.a)){fn(o);return}D.close();fn(o)}
   else if(f.id==='capture'){const i=$('#cap'),p=parseCapture(i.value,st.projects,Date.now());if(!p.title)return;i.value='';hint();const t=mk({title:p.title,est:p.est,due:p.due,pri:p.pri,project:p.project});commit(()=>{if(p.newProject){const n={id:uid(),name:p.newProject,color:nextCol(),due:'',notes:'',log:[]};st.projects.push(n);t.project=n.id}st.tasks.push(t)},`Added “${t.title}”.`,{moves:t.id})}
-  else if(f.id==='firstf'){const p=parseCapture(o.t,[],Date.now());if(!p.title)return;const t=mk({title:p.title,est:p.est,due:p.due,pri:p.pri,project:curProj,first:true,seq:nextSeq(curProj)});commit(()=>st.tasks.push(t),`Added step “${t.title}”.`,{moves:t.id});$('#firstf input').focus()}
+  else if(f.id==='stepf'){const p=parseCapture(o.t,[],Date.now()),n=+f.dataset.n;if(!p.title)return;addTo={p:curProj,n};const t=mk({title:p.title,est:p.est,due:p.due,pri:p.pri,project:curProj,stage:n});commit(()=>st.tasks.push(t),`Added “${t.title}” to step ${n}.`,{moves:t.id});$('#stepf input').focus()}
   else if(f.id==='logf'){commit(()=>proj(curProj).log.push({t:Date.now(),text:o.u.trim()}),'Update saved.')}
   else if(f.id==='cpf')review(o.x);
   else if(f.id==='cloudf'){if(!/^[\w.-]{3,}$/.test(o.client.trim())||!/^[\w.-]{3,}$/.test(o.tenant.trim()))return toast('Enter both IDs first.');st.cloud={client:o.client.trim(),tenant:o.tenant.trim(),gov:!!o.gov};save();token?sync():signIn()}
@@ -617,7 +621,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=for
     const n={start:o.start,end:o.end,lunch:o.lunch,days,lunchOn:!!o.lunchOn,sound:!!o.sound,notify:!!o.notify,theme:o.theme};['lunchLen','focus','brk','longBrk','longEvery','before','after','cap'].forEach(k=>n[k]=+o[k]);if(n.notify&&'Notification'in window&&Notification.permission==='default')Notification.requestPermission();commit(()=>{st.settings=n},'Settings saved.',{moves:'x'})}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='cap')hint();if(t.dataset.note){task(t.dataset.note).notes=t.value;save()}if(t.dataset.pnote){proj(t.dataset.pnote).notes=t.value;save()}if(t.dataset.st)steps[t.dataset.st].t=t.value;if(t.dataset.sd)steps[t.dataset.sd].d=t.checked;if(t.name==='est'||t.name==='type')sugg()});
 document.addEventListener('keydown',e=>{if(e.target.id==='ns'&&e.key==='Enter'){e.preventDefault();acts.addstep()}if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!D.open){e.preventDefault();$('#cap').focus()}});
-document.addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+document.addEventListener('change',async e=>{if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
   if(e.target.id==='icsf'){let r;try{r=parseICS(await f.text(),Date.now())}catch(x){return toast('That file couldn’t be read as a calendar.')}if(!r.events.length)return toast('No busy events in the next 4 weeks were found in that file.');putEvents(r.events,'file',`Imported ${r.events.length} events.${r.oddTz.length?' Some used an unknown time zone, so check their times.':''}`)}
   if(e.target.id==='resf')try{const n=migrate(JSON.parse(await f.text()));commit(()=>{st=n},'Backup restored.')}catch(x){toast('That isn’t a Daypace backup file.')}
   e.target.value=''});
