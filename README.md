@@ -4,6 +4,8 @@ A day planner in one HTML file. It fits your tasks around meetings, adds breaks,
 
 **Current version:** 12/28/2026 mk8
 
+![Today page: the current task with a time bar on the left, and the day's schedule with breaks and meetings on the right](docs/images/today.png)
+
 ## Get started
 
 1. Download `daypace.html` and open it in Edge, Chrome or Firefox.
@@ -25,6 +27,26 @@ The box understands a length (`45m`, `1h30m`), a due date (`by Fri`, `by 1/15`),
 | Projects | Notes, dated updates, progress, and numbered steps. Each step waits for the one before it. |
 | Sorting | Sort a project's list by priority, due date or planned order. This doesn't change the schedule. |
 | Estimates | After three timed tasks of one type, it compares your estimates with your actual times. |
+
+## Pictures
+
+These use made-up tasks.
+
+**Week.** Tasks fill the open time around meetings and skip the day off. On the first day, lunch moved because a meeting overlapped it.
+
+![Week page with five days of tasks, breaks, meetings, lunch and a day off](docs/images/week.png)
+
+**Projects.** Numbered steps, notes and dated updates. The project with the nearest due date is at the top of the list.
+
+![Project page with three numbered steps, project notes and progress updates](docs/images/project.png)
+
+**Dark colors.** It matches your computer, or you can choose in Settings.
+
+![Today page in dark colors](docs/images/today-dark.png)
+
+**Narrow screens.** The layout fits a phone-size window.
+
+<img src="docs/images/phone.png" alt="Today page in a phone-size window" width="300">
 
 ## Outlook and Copilot
 
@@ -52,6 +74,7 @@ Live sync has been tested only against a simulated Microsoft server, not a real 
 | `src/style.css` | Appearance, light and dark |
 | `build.py` | Combines `src` and the font into `daypace.html` |
 | `test/test.py` | Browser tests |
+| `docs/screenshots.py` | Retakes the pictures in this README, using made-up tasks |
 
 Edit the files in `src`, not `daypace.html`, because the build replaces it. The build needs only Python 3. The tests also need Playwright for Python with its Chromium browser.
 
@@ -66,7 +89,8 @@ python3 test/test.py
 2. Update the version check in `test/test.py`.
 3. Build, then run the tests.
 4. Update **Current version** and the table below.
-5. Commit with the version name first, like `12/28/2026 mk7: Added time off`.
+5. If the look changed, run `python3 docs/screenshots.py` to retake the pictures.
+6. Commit with the version name first, like `12/28/2026 mk7: Added time off`.
 
 Versions are named by date and revision. Numbering restarts at mk1 each day.
 
