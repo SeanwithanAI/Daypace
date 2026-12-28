@@ -20,7 +20,7 @@ Edit the files in `src`, then run `python3 build.py`. Don't edit `daypace.html` 
 
 ## Versions
 
-Versions are named by date and revision, like `12/28/2026 mk7`. Numbering restarts at mk1 each day. Add each version to the top of `VERSIONS` in `src/ui.js`. Git tags use `2026-12-28-mk7`. The history starts at mk3.
+Versions are named by date and revision, like `12/28/2026 mk7`. Numbering restarts at mk1 each day. Add each version to the top of `VERSIONS` in `src/ui.js`. Each version has its own commit, named after it. The history starts at mk3.
 
 ## Outlook sync
 
