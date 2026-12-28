@@ -97,6 +97,11 @@ main{padding:.5rem 1.5rem 5rem;max-width:1500px;margin:auto}
 label.f{align-content:start;display:grid;gap:.25rem;font-size:.9rem;font-weight:600}label.f>*{font-weight:400;font-size:1rem}
 label.c{display:flex;gap:.6rem;align-items:center}
 dialog{border:0;border-radius:16px;background:var(--panel);color:var(--ink);padding:1.4rem;width:min(620px,calc(100vw - 1.5rem));max-height:calc(100vh - 2rem);overflow:auto}
+.thumbs{align-items:flex-start}.thumb{display:grid;justify-items:center}
+.thumb>button:first-child{padding:0;overflow:hidden;width:96px;height:72px;background:var(--busy)}.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .small{min-height:28px;padding:.1rem .4rem}.thumb.gone img{opacity:.4}
+#viewer{width:max-content;max-width:calc(100vw - 1.5rem)}#viewer img{display:block;max-width:100%;max-height:calc(100vh - 9rem);margin:0 auto .8rem;border-radius:6px}
+.btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:.4rem .8rem;min-height:40px;font-weight:600;text-decoration:none}
 dialog::backdrop{background:rgba(12,16,38,.5)}
 #toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:.75rem 1rem;display:flex;gap:1rem;align-items:center;max-width:min(680px,calc(100vw - 1.5rem));width:max-content;z-index:20}
 #toast button{background:none;color:inherit;border-color:currentColor;flex:none}
@@ -109,7 +114,7 @@ code{background:var(--tint);padding:.05rem .3rem;border-radius:4px;overflow-wrap
 </style></head><body>
 <header><h1>Daypace <span id="ver" class="soft small" style="font-weight:400;white-space:nowrap"></span></h1><nav aria-label="Main"><button data-v="today">Today</button><button data-v="week">Week</button><button data-v="projects">Projects</button><button data-v="connect">Connect</button><button data-v="settings">Settings</button></nav>
 <form id="capture"><input id="cap" autocomplete="off" aria-label="Add a task" placeholder="Add a task, like: Update switch list 45m by Fri"><button class="primary">Add</button></form></header>
-<div id="hint" aria-live="polite"></div><div id="backup" role="status" hidden></div><main></main><dialog id="dlg" aria-label="Details"></dialog><div id="toast" role="status" hidden></div>
+<div id="hint" aria-live="polite"></div><div id="backup" role="status" hidden></div><main></main><dialog id="dlg" aria-label="Details"></dialog><dialog id="viewer" aria-label="Picture"></dialog><div id="toast" role="status" hidden></div>
 <script>'use strict';
 const MIN=60000,DAY=864e5,pad=n=>String(n).padStart(2,'0');
 const ymd=d=>{d=new Date(d);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -248,7 +253,7 @@ function layPlan(st,now,horizon,mode){
           const slot=Math.min(Math.max(10,Math.ceil(len/5)*5),room);
           segs.push({kind:'task',id:hit.t.id,s:c,e:c+slot*MIN});
           if(!(hit.t.id in first))first[hit.t.id]=c;
-          c+=slot*MIN;finish[hit.t.id]=c;hit.rem-=len;used+=len;since+=len;
+          c+=slot*MIN;finish[hit.t.id]=c;hit.rem-=len;used+=len;since+=slot;
           if(since>=20&&q.some(x=>x.rem>0)){
             count++;const L=count%s.longEvery===0?s.longBrk:s.brk;
             if(c+(L+5)*MIN>z)break;
@@ -379,7 +384,7 @@ const KEY='daypace-v1',$=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'')
 let st=fresh(),plan,view='today',curProj=null,undo=null,saveOK=true,pending=null,token=null,moreTime='';
 const COL=['#3F6FE0','#C2447E','#18867A','#B8660F','#7A4FCB','#4B7F22','#B53B3B','#317C9E'];
 const nextCol=()=>COL.find(c=>!st.projects.some(p=>p.color===c))||COL[st.projects.length%COL.length];
-const VERSIONS=[['12/28/2026 mk9','Reminds you to save a backup every 2 hours when something has changed.'],['12/28/2026 mk8','High-priority tasks and the nearest due dates are scheduled soonest. The project list puts the nearest due date first.'],['12/28/2026 mk7','Added time off, for whole days or part of a day.'],['12/28/2026 mk6','Lunch moves after or before a meeting that overlaps it.'],['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
+const VERSIONS=[['12/28/2026 mk10','Attach pictures to a task. Several very short tasks in a row now get their break on time.'],['12/28/2026 mk9','Reminds you to save a backup every 2 hours when something has changed.'],['12/28/2026 mk8','High-priority tasks and the nearest due dates are scheduled soonest. The project list puts the nearest due date first.'],['12/28/2026 mk7','Added time off, for whole days or part of a day.'],['12/28/2026 mk6','Lunch moves after or before a meeting that overlaps it.'],['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
 const TYPES=['Technical','Focused work','Admin','Support','Planning','Communication','Other'];
 const tm=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
 const dl=(day,long)=>{const t=ymd(Date.now());return day===t?'Today':day===addDays(t,1)?'Tomorrow':new Date(at(day,'12:00')).toLocaleDateString('en-US',{weekday:long?'long':'short',month:'short',day:'numeric'})};
@@ -394,9 +399,10 @@ function migrate(o){const f=fresh();if(!o||!Array.isArray(o.tasks)||!Array.isArr
   for(const p of r.projects){ // mk2 and mk3 had one list of first steps: keep the same order as steps
     const x=r.tasks.filter(t=>t.project===p.id),f=x.filter(t=>t.first&&t.stage===undefined).sort((a,b)=>(a.seq||0)-(b.seq||0)||a.created-b.created);
     if(f.length){f.forEach((t,i)=>t.stage=i+1);x.forEach(t=>{if(t.stage===undefined)t.stage=f.length+1})}}
+  r.tasks.forEach(t=>{t.pics=(Array.isArray(t.pics)?t.pics:[]).filter(p=>p&&/^\w+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'Picture').slice(0,120)}))});delete r.picData;
   r.tasks.forEach(t=>{t.stage=Math.max(0,Math.floor(+t.stage||0));delete t.first;delete t.seq});
   r.projects.forEach(p=>{p.color=safeColor(p.color);p.log=p.log||[];p.id=String(p.id).replace(/\W/g,'')});return r}
-function load(){try{const r=localStorage.getItem(KEY);if(r)st=migrate(JSON.parse(r))}catch(e){saveOK=false}}
+let loaded=false;function load(){try{const r=localStorage.getItem(KEY);if(r){st=migrate(JSON.parse(r));loaded=true}}catch(e){saveOK=false}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));saveOK=true}catch(e){saveOK=false}}
 function replan(){plan=buildPlan(st,Date.now())}
 
@@ -430,6 +436,22 @@ let tt;function toast(msg,before){const el=$('#toast');clearTimeout(tt);undo=bef
 function beep(){if(!st.settings.sound)return;try{const c=beep.c||(beep.c=new AudioContext());c.resume();[523,659].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);const t=c.currentTime+i*.22;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.03);g.gain.exponentialRampToValueAtTime(.001,t+.5);o.start(t);o.stop(t+.55)})}catch(e){}}
 function ping(m){beep();toast(m);if(st.settings.notify&&'Notification'in window&&Notification.permission==='granted')try{new Notification('Daypace',{body:m})}catch(e){}}
 
+/* ---- pictures: kept in the browser's larger storage (IndexedDB), as resized JPEGs ---- */
+const cache=new Map(),PMAX=2000;let picBusy=0;
+const pdb=()=>pdb.p||(pdb.p=new Promise((ok,no)=>{const r=indexedDB.open('daypace-pics',1);r.onupgradeneeded=()=>r.result.createObjectStore('pics');r.onsuccess=()=>ok(r.result);r.onerror=()=>{pdb.p=null;no(r.error)}}));
+const pdo=async(mode,f)=>{const d=await pdb();return new Promise((ok,no)=>{const t=d.transaction('pics',mode),q=f(t.objectStore('pics'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||Error('storage'))})};
+async function getPic(id){if(cache.has(id))return cache.get(id);const v=await pdo('readonly',s=>s.get(id));if(v){cache.set(id,v);if(cache.size>60)cache.delete(cache.keys().next().value)}return v}
+async function shrink(file){const b=await createImageBitmap(file),k=Math.min(1,PMAX/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();return c.toDataURL('image/jpeg',.86)}
+async function storePics(files){const out=[];picBusy++;try{for(const f of files){let d;try{d=await shrink(f)}catch(e){toast(`“${f.name}” couldn’t be read as a picture. Try a JPG or PNG.`);continue}
+    const id=uid()+uid();try{await pdo('readwrite',s=>s.put(d,id))}catch(e){toast('There’s no room to save that picture in this browser.');break}cache.set(id,d);out.push({id,name:f.name||'Picture'})}}finally{picBusy--}return out}
+const thumbs=(list,edit)=>list.map((p,i)=>`<span class="thumb"><button type="button" data-a="viewpic" data-id="${p.id}" aria-label="Open picture ${esc(p.name)}"><img data-pic="${p.id}" alt="${esc(p.name)}" ${cache.has(p.id)?`src="${cache.get(p.id)}"`:''}></button>${edit?`<button type="button" class="plain small" data-a="rmpic" data-i="${i}" aria-label="Remove picture ${esc(p.name)}">Remove</button>`:''}</span>`).join('');
+function fillPics(root){root.querySelectorAll('img[data-pic]:not([src])').forEach(async i=>{try{const v=await getPic(i.dataset.pic);if(v)i.src=v;else i.closest('.thumb').classList.add('gone')}catch(e){i.closest('.thumb').classList.add('gone')}})}
+async function addPics(files){files=files.filter(f=>f.type.startsWith('image/')||/\.(heic|heif)$/i.test(f.name));if(!files.length)return toast('Only pictures can be attached.');
+  if($('#pics')&&D.open){const mine=pics,got=await storePics(files);if(mine!==pics)return;pics.push(...got);if($('#pics')){$('#pics').innerHTML=thumbs(pics,1);fillPics(D)}return}
+  const A=st.active;if(!A||A.kind!=='focus')return;const got=await storePics(files),t=task(A.task);if(got.length&&t)commit(()=>t.pics.push(...got),got.length===1?'Picture added.':`${got.length} pictures added.`)}
+async function sweepPics(){try{const keep=new Set(st.tasks.flatMap(t=>t.pics.map(p=>p.id))),all=await pdo('readonly',s=>s.getAllKeys());for(const k of all)if(!keep.has(k))await pdo('readwrite',s=>s.delete(k))}catch(e){}}
+
 /* ---- timer ---- */
 const elapsed=()=>st.active?(Date.now()-st.active.start)/MIN:0;
 function logActive(mins){const A=st.active;if(!A)return;if(A.kind==='focus'){const t=task(A.task),m=Math.max(0,Math.round(mins??elapsed()));if(t&&m>0){t.spent+=m;st.sessions.push({task:t.id,start:A.start,end:A.start+m*MIN,min:m})}}st.active=null}
@@ -451,7 +473,7 @@ function taskRow(t,o={}){const f=plan.first[t.id],s=t.steps.filter(x=>x.d).lengt
   <div class="grow"><button class="name" data-a="edit" data-id="${t.id}">${esc(t.title)}</button><div class="meta">
   ${!o.noProj&&proj(t.project)?`<span><i class="dot" style="background:${pc(t)}"></i>${esc(proj(t.project).name)}</span>`:''}
   ${t.done?`<span>Took ${dur(t.spent)}, planned ${dur(t.est0)}</span>`:`${due(t)}${t.pin?'<span>Doing first</span>':t.pri===1?'<span>High priority</span>':t.pri===3?'<span>Low priority</span>':''}${f?`<span>Starts ${dl(ymd(f)).replace(/^To/,'to')}, ${tm(f)}</span>`:''}${t.spent?`<span>${dur(t.spent)} worked</span>`:''}${waitText(t)}${!o.noProj&&stageOf(st,t)?`<span>Step ${t.stage}</span>`:''}`}
-  ${t.steps.length?`<span>${s} of ${t.steps.length} steps</span>`:''}</div></div>
+  ${t.steps.length?`<span>${s} of ${t.steps.length} steps</span>`:''}${t.pics.length?`<span>${t.pics.length} ${t.pics.length===1?'picture':'pictures'}</span>`:''}</div></div>
   ${t.done?'':`<div class="step"><button data-a="est" data-id="${t.id}" data-n="-1" aria-label="Less time for ${esc(t.title)}">−</button><b>${dur(t.est)}</b><button data-a="est" data-id="${t.id}" data-n="1" aria-label="More time for ${esc(t.title)}">+</button></div>${o.start&&!blockers(st,t).length?`<button data-a="start" data-id="${t.id}">Start</button>`:''}`}</li>`}
 const waitText=t=>{const b=blockers(st,t);return b.length?`<span>Waiting on ${b.length===1?esc(b[0].title):b.length+' tasks in earlier steps'}</span>`:''};
 const unlockText=t=>{if(!stageOf(st,t)||t.done)return'';const n=st.tasks.filter(x=>x.project===t.project&&!x.done&&x!==t&&blockers(st,x).every(b=>b===t)&&blockers(st,x).length);return n.length?n.length===1?` “${n[0].title}” can start now.`:` ${n.length} waiting tasks can start now.`:''};
@@ -482,6 +504,7 @@ function nowCard(){
   if(A&&A.kind==='focus'){const t=task(A.task);return `<section class="now stack" aria-label="Current task"><p class="soft">Working on this now</p><p class="title">${esc(t.title)}</p>
     <div class="drain"><i id="drain"></i></div><div class="row"><span class="left grow" id="left"></span><div class="row"><button data-a="len" data-n="-5" aria-label="5 minutes less">−5</button><button data-a="len" data-n="5" aria-label="5 minutes more">+5</button><button data-a="len" data-n="15" aria-label="15 minutes more">+15</button></div></div>
     ${warn}${stepList(t)}<label class="f">Notes<textarea data-note="${t.id}" rows="2" placeholder="Where you left off, what you found">${esc(t.notes)}</textarea></label>
+    <div class="row thumbs">${thumbs(t.pics)}<button data-a="pickpic">Add picture</button><input type="file" id="picf" accept="image/*" multiple hidden></div>
     <div class="row"><button class="primary" data-a="done">Done</button><button data-a="pause">Pause and take a break</button><button data-a="interrupt">I got interrupted</button></div></section>`}
   if(!A&&dayOff(st,D.day)){let b=addDays(D.day,1);for(let i=0;i<120&&!isWork(st,b);i++)b=addDays(b,1);const n=ordered(st).filter(t=>!blockers(st,t).length)[0],f=D.busy.find(b=>b.kind==='off'),nd=st.tasks.filter(t=>!t.done&&dueOf(st,t)&&dueOf(st,t)<b);
     return `<section class="now rest stack" aria-label="Time off"><p class="title">You’re off today</p><p>Your plan picks up ${dl(b,1).replace(/^To/,'to')}.${nd.length?` Due before then: ${nd.slice(0,3).map(t=>esc(t.title)).join(', ')}${nd.length>3?` and ${nd.length-3} more`:''}. You may want to move the date or let someone know.`:' Nothing is due before then.'}</p><div class="row">${f?`<button data-a="block" data-id="${f.id}" data-day="${D.day}">Change time off</button>`:''}${n?`<button data-a="start" data-id="${n.id}">Start a task anyway</button>`:''}</div></section>`}
@@ -568,7 +591,7 @@ function render(){
   const m=$('main'),sc=$('#scroll'),y=sc&&sc.scrollTop,f=document.activeElement,wasIn=m.contains(f),fk=wasIn&&f.dataset.a?`[data-a="${f.dataset.a}"]${f.dataset.id!==undefined?`[data-id="${f.dataset.id}"]`:''}${f.dataset.n?`[data-n="${f.dataset.n}"]`:''}${f.dataset.i?`[data-i="${f.dataset.i}"]`:''}`:'';
   m.innerHTML=(saveOK?'':'<p class="alert" style="margin-bottom:1rem">This browser isn’t saving your changes here. Open the downloaded file directly in Edge, Chrome or Firefox, outside private browsing.</p>')+{today:vToday,week:vWeek,projects:vProj,connect:vConn,settings:vSet}[view]();
   const s2=$('#scroll');if(s2){if(sc)s2.scrollTop=y;else{const n=$('.nowline',s2);s2.scrollTop=n?Math.max(0,n.offsetTop-90):0}}
-  backupBar();
+  backupBar();fillPics(m);
   if(fk){const e=$(fk,m);if(e)e.focus({preventScroll:true})}
   tick();
 }
@@ -589,9 +612,9 @@ const foot=(ok,extra='')=>`<div class="row" style="margin-top:.4rem"><button cla
 let dcheck=null;function dlg(html,ok,check){onOk=ok;dcheck=check||null;D.innerHTML=`<form class="stack" id="dform">${html}</form>`;if(!D.open)D.showModal();const a=$('[autofocus]',D);if(a)a.focus()}
 function form(f){const o={};new FormData(f).forEach((v,k)=>o[k]=v);return o}
 const projOpts=v=>`<option value="">No project</option>`+st.projects.filter(p=>!p.archived||p.id===v).map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.name)}</option>`).join('');
-let steps=[];
+let steps=[],pics=[];
 const stepEd=()=>steps.map((s,i)=>`<div class="row"><input type="checkbox" data-sd="${i}" ${s.d?'checked':''} aria-label="Step ${i+1} done"><input class="grow" style="width:auto" data-st="${i}" value="${esc(s.t)}" aria-label="Step ${i+1}"><button type="button" class="plain" data-a="rmstep" data-i="${i}" aria-label="Remove step ${i+1}">Remove</button></div>`).join('');
-function taskDlg(id,proj0){const t=id?task(id):{title:'',project:proj0||'',type:'Other',est:30,due:'',pri:2,steps:[],notes:'',spent:0};if(!t)return;steps=t.steps.map(s=>({...s}));
+function taskDlg(id,proj0){const t=id?task(id):{title:'',project:proj0||'',type:'Other',est:30,due:'',pri:2,steps:[],notes:'',spent:0};if(!t)return;steps=t.steps.map(s=>({...s}));pics=(t.pics||[]).map(p=>({...p}));
   dlg(`<h2>${id?'Edit task':'Add task'}</h2><label class="f">Task<input name="title" value="${esc(t.title)}" required maxlength="200" ${id?'':'autofocus'}></label><div class="fields">
   <label class="f">How long it should take (min)<input name="est" type="number" min="5" max="6000" value="${t.est}" required><span class="row">${[15,30,60,120].map(m=>`<button type="button" data-a="setest" data-n="${m}" style="min-height:34px;padding:.1rem .6rem">${dur(m)}</button>`).join('')}</span></label>
   <label class="f">Due date<input name="due" type="date" value="${t.due}"><span class="small soft">The nearest dates are planned soonest.</span></label><div id="sugg" class="full" hidden></div>
@@ -599,12 +622,13 @@ function taskDlg(id,proj0){const t=id?task(id):{title:'',project:proj0||'',type:
   <label class="f">Priority<select name="pri">${[[1,'High'],[2,'Normal'],[3,'Low']].map(([a,b])=>`<option value="${a}" ${a===t.pri?'selected':''}>${b}</option>`).join('')}</select></label><label class="f">Don’t start before<input name="notBefore" type="date" value="${t.notBefore||''}"></label>
   <label class="c full"><input type="checkbox" name="pin" ${t.pin?'checked':''}>Do this first, ahead of everything else</label></div>
   <div class="stack"><h3>Checklist inside this task</h3><div id="steps" class="stack" style="gap:.4rem">${stepEd()}</div><div class="row"><input id="ns" class="grow" style="width:auto" placeholder="Small, easy piece to start with" aria-label="New checklist item"><button type="button" data-a="addstep">Add item</button></div></div>
-  <label class="f">Notes<textarea name="notes" rows="4">${esc(t.notes)}</textarea></label>${t.spent?`<p class="soft small">${dur(t.spent)} worked so far.</p>`:''}
+  <label class="f">Notes<textarea name="notes" rows="4">${esc(t.notes)}</textarea></label>
+  <div class="stack" style="gap:.4rem"><h3>Pictures</h3><div id="pics" class="row thumbs">${thumbs(pics,1)}</div><div class="row"><button type="button" data-a="pickpic">Add pictures</button><span class="small soft">Or paste a screenshot.</span></div><input type="file" id="picf" accept="image/*" multiple hidden></div><p class="alert small" id="derr" hidden></p>${t.spent?`<p class="soft small">${dur(t.spent)} worked so far.</p>`:''}
   ${foot(id?'Save task':'Add task',id?`${t.done?'':`<button type="button" data-a="start" data-id="${id}">Start now</button>`}<button type="button" class="danger" data-a="deltask" data-id="${id}">Delete</button>`:'')}`,f=>{
-    const ns=$('#ns').value.trim();if(ns)steps.push({t:ns,d:false});const o={title:f.title.trim()||t.title||'Untitled',est:+f.est,due:f.due,project:f.project,type:f.type,pri:+f.pri,notBefore:f.notBefore,pin:!!f.pin,stage:f.project?+f.stage:0,notes:f.notes,steps:steps.filter(s=>s.t.trim())};
-    commit(()=>{if(id){if(!t.spent)t.est0=o.est;Object.assign(t,o)}else st.tasks.push(mk(o))},id?'Saved.':`Added “${o.title}”.`,{moves:id||'new'})});sugg()}
+    const ns=$('#ns').value.trim();if(ns)steps.push({t:ns,d:false});const o={title:f.title.trim()||t.title||'Untitled',est:+f.est,due:f.due,project:f.project,type:f.type,pri:+f.pri,notBefore:f.notBefore,pin:!!f.pin,stage:f.project?+f.stage:0,notes:f.notes,steps:steps.filter(s=>s.t.trim()),pics};
+    commit(()=>{if(id){if(!t.spent)t.est0=o.est;Object.assign(t,o)}else st.tasks.push(mk(o))},id?'Saved.':`Added “${o.title}”.`,{moves:id||'new'})},()=>picBusy?'Your picture is still being added. Try again in a moment.':'');fillPics(D);sugg()}
 const stageOpts=(p,v)=>`<option value="0">${p?'Any time':'Pick a project first'}</option>`+(p?Array.from({length:Math.max(maxStage(st,p)+1,v)},(_,i)=>`<option value="${i+1}" ${i+1===v?'selected':''}>Step ${i+1}</option>`).join(''):'');
-const mk=o=>({id:uid(),title:'',project:'',type:'Other',est:30,due:'',pri:2,pin:false,notBefore:'',notes:'',steps:[],stage:0,spent:0,done:false,created:Date.now()+st.tasks.length/1000,...o,est0:o.est||30});
+const mk=o=>({id:uid(),title:'',project:'',type:'Other',est:30,due:'',pri:2,pin:false,notBefore:'',notes:'',steps:[],pics:[],stage:0,spent:0,done:false,created:Date.now()+st.tasks.length/1000,...o,est0:o.est||30});
 function sugg(){const s=$('#sugg');if(!s)return;const f=form($('#dform')),r=ratio(f.type),e=r&&Math.round(f.est*r.x/5)*5;s.hidden=!(r&&Math.abs(r.x-1)>.12&&e!==+f.est);if(!s.hidden)s.innerHTML=`<div class="row small"><span class="grow">Your last ${r.n} “${esc(f.type)}” tasks ran ${r.x.toFixed(1)}× your estimate.</span><button type="button" data-a="setest" data-n="${e}">Use ${dur(e)}</button></div>`}
 function blockDlg(o){const b=o.id?st.blocks.find(b=>b.id===o.id):null,s=b?(b.repeat&&b.repeat!=='none'?at(o.day,hm(b.start)):b.start):o.s,e=b?s+(b.end-b.start):o.e;
   dlg(`<h2>${b?'Change blocked time':'Block time'}</h2><div class="fields"><label class="f">What for<select name="kind">${[['meeting','Meeting'],['lunch','Lunch'],['other','Something else']].map(([k,l])=>`<option value="${k}" ${b&&b.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Name (optional)<input name="title" value="${esc(b?b.title:'')}" maxlength="200"></label><label class="f full">Day<input type="date" name="day" value="${ymd(s)}" required></label><label class="f">From<input type="time" name="a" value="${hm(s)}" required></label><label class="f">To<input type="time" name="z" value="${hm(e)}" required></label>
@@ -684,12 +708,16 @@ const acts={
  delproj(e){D.close();const p=proj(e.id);commit(()=>{st.projects=st.projects.filter(x=>x!==p);st.tasks.forEach(t=>{if(t.project===p.id)t.project=''})},`Deleted “${p.name}”. Its tasks are under No project.`)},
  dellog(e){commit(()=>{proj(curProj).log.splice(+e.i,1)},'Update deleted.')},
  setest(e){$('[name=est]',D).value=e.n;sugg()},addstep(){const n=$('#ns');if(n.value.trim()){steps.push({t:n.value.trim(),d:false});n.value='';$('#steps').innerHTML=stepEd()}n.focus()},rmstep(e){steps.splice(+e.i,1);$('#steps').innerHTML=stepEd()},
+ pickpic(){$(D.open?'#dlg #picf':'main #picf').click()},rmpic(e){pics.splice(+e.i,1);$('#pics').innerHTML=thumbs(pics,1);fillPics(D)},closeview(){$('#viewer').close()},
+ async viewpic(e){const v=$('#viewer'),all=[...pics,...st.tasks.flatMap(t=>t.pics)],p=all.find(p=>p.id===e.id);let d;try{d=await getPic(e.id)}catch(x){}if(!d)return toast('That picture isn’t in this browser. Restore a backup that includes it.');
+  v.innerHTML=`<img src="${d}" alt="${esc(p?p.name:'Picture')}"><div class="row"><span class="grow small" style="overflow-wrap:anywhere">${esc(p?p.name:'')}</span><a class="btn" href="${d}" download="${esc((p?p.name:'picture').replace(/\.\w+$/,''))}.jpg">Download</a><button data-a="closeview" autofocus>Close</button></div>`;v.showModal()},
  mvstep(e){const t=task(e.id),n=t.stage+ +e.n;if(n<1)return;commit(()=>{t.stage=n},`Moved “${t.title}” to step ${n}.`)},
  addto(e){addTo={p:curProj,n:+e.n};render();const i=$('#stepf input');if(i)i.focus()},rmstage(e){commit(()=>st.tasks.forEach(t=>{if(t.project===curProj&&t.stage>+e.n)t.stage--}),'Step removed.')},
  proj(e){addTo=null;curProj=e.id;render()},newproj(){projDlg()},editproj(e){projDlg(e.id)},more(){moreTime=!moreTime;render()},sample,
  ics(){$('#icsf').click()},clearcal(){commit(()=>{st.blocks=st.blocks.filter(b=>!b.src);st.ignored=[]},'Removed imported events.')},export(){dlFile('daypace-plan.ics',makeICS(st,plan),'text/calendar');toast('Downloaded your plan. Open it in Outlook to import.')},
  cp(e){if(e.k==='est'&&!ordered(st).length)return toast('Add a task first.');copy(prompt(e.k))},
- backup(){st.lastBackup=Date.now();save();dlFile(`daypace-backup-${ymd(Date.now())}-${hm(Date.now()).replace(':','')}.json`,JSON.stringify(st),'application/json');render()},snooze(){st.snoozed=Date.now();save();backupBar();toast(`Okay. I’ll remind you in ${st.settings.backupHours===1?'1 hour':st.settings.backupHours+' hours'}.`)},restore(){$('#resf').click()},
+ async backup(){const picData={};let miss=0;for(const p of st.tasks.flatMap(t=>t.pics))try{const d=await getPic(p.id);if(d)picData[p.id]=d;else miss++}catch(e){miss++}
+  st.lastBackup=Date.now();save();dlFile(`daypace-backup-${ymd(Date.now())}-${hm(Date.now()).replace(':','')}.json`,JSON.stringify({...st,picData}),'application/json');render();if(miss)toast(`Backup saved, but ${miss} ${miss===1?'picture':'pictures'} couldn’t be found to include.`)},snooze(){st.snoozed=Date.now();save();backupBar();toast(`Okay. I’ll remind you in ${st.settings.backupHours===1?'1 hour':st.settings.backupHours+' hours'}.`)},restore(){$('#resf').click()},
  wipe(){dlg(`<h2>Erase everything?</h2><p>This removes every task, project, note and setting from this browser. Save a backup first if you might want them.</p>${foot('Erase everything')}`,()=>commit(()=>{st=fresh()},'Erased.'))}};
 document.addEventListener('click',e=>{const v=e.target.closest('nav button');if(v){view=v.dataset.v;render();return}const b=e.target.closest('[data-a]');if(b&&!b.disabled&&!justDragged)acts[b.dataset.a]({...b.dataset})});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=form(f);
@@ -703,9 +731,12 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=for
     const n={start:o.start,end:o.end,lunch:o.lunch,days,lunchOn:!!o.lunchOn,lunchMove:!!o.lunchMove,sound:!!o.sound,notify:!!o.notify,theme:o.theme};['lunchLen','focus','brk','longBrk','longEvery','before','after','cap','backupHours'].forEach(k=>n[k]=+o[k]);if(n.notify&&'Notification'in window&&Notification.permission==='default')Notification.requestPermission();commit(()=>{st.settings={...st.settings,...n}},'Settings saved.',{moves:'x'})}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='cap')hint();if(t.dataset.note){task(t.dataset.note).notes=t.value;touch();save()}if(t.dataset.pnote){proj(t.dataset.pnote).notes=t.value;touch();save()}if(t.dataset.st)steps[t.dataset.st].t=t.value;if(t.dataset.sd)steps[t.dataset.sd].d=t.checked;if(t.name==='est'||t.name==='type')sugg()});
 document.addEventListener('keydown',e=>{if(e.target.id==='ns'&&e.key==='Enter'){e.preventDefault();acts.addstep()}if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!D.open){e.preventDefault();$('#cap').focus()}});
-document.addEventListener('change',async e=>{if(e.target.dataset.sort!==undefined){st.settings.sort=e.target.value;save();render();const x=$('[data-sort]');if(x)x.focus();return}if(e.target.name==='how')offMode();if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(f.length&&((D.open&&$('#pics'))||(!D.open&&st.active&&st.active.kind==='focus'))){e.preventDefault();addPics(f)}});
+document.addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
+document.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(!f.length)return;e.preventDefault();if((D.open&&$('#pics'))||(!D.open&&st.active&&st.active.kind==='focus'))addPics(f);else toast('Open a task first, then drop the picture there.')});
+document.addEventListener('change',async e=>{if(e.target.id==='picf'){const f=[...e.target.files];e.target.value='';if(f.length)addPics(f);return}if(e.target.dataset.sort!==undefined){st.settings.sort=e.target.value;save();render();const x=$('[data-sort]');if(x)x.focus();return}if(e.target.name==='how')offMode();if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
   if(e.target.id==='icsf'){let r;try{r=parseICS(await f.text(),Date.now())}catch(x){return toast('That file couldn’t be read as a calendar.')}if(!r.events.length)return toast('No busy events in the next 4 weeks were found in that file.');putEvents(r.events,'file',`Imported ${r.events.length} events.${r.oddTz.length?' Some used an unknown time zone, so check their times.':''}`)}
-  if(e.target.id==='resf')try{const n=migrate(JSON.parse(await f.text()));commit(()=>{st=n},'Backup restored.')}catch(x){toast('That isn’t a Daypace backup file.')}
+  if(e.target.id==='resf')try{const raw=JSON.parse(await f.text()),pd=raw.picData||{},n=migrate(raw);for(const [k,v] of Object.entries(pd))if(/^\w+$/.test(k)&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)){await pdo('readwrite',s=>s.put(v,k));cache.delete(k)}commit(()=>{st=n},'Backup restored.')}catch(x){toast('That isn’t a Daypace backup file.')}
   e.target.value=''});
 function hint(){const v=$('#cap').value;if(!v.trim()){$('#hint').textContent='';return}const p=parseCapture(v,st.projects,Date.now());$('#hint').innerHTML=`<span class="small soft">${[p.title?`“${esc(p.title)}”`:'Add a name',dur(p.est)+(p.hasEst?'':' (default)'),p.due?'due '+dl(p.due).replace(/^To/,'to'):'no due date',p.pri===1?'high priority':p.pri===3?'low priority':'',p.project?'in '+esc(proj(p.project).name):p.newProject?'in new project '+esc(p.newProject):''].filter(Boolean).join(', ')}</span>`}
 /* drag to block time (mouse and pen; touch uses the Block time button) */
@@ -718,5 +749,5 @@ document.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=nul
 document.addEventListener('pointercancel',()=>{if(drag&&drag.g)drag.g.remove();drag=null});
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{st=migrate(JSON.parse(e.newValue));replan();if(!D.open)render()}catch(x){}}});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',render);
-$('#ver').textContent=VERSIONS[0][0];load();st.sessions=st.sessions.filter(x=>x.start>Date.now()-400*DAY);if(st.active&&st.active.kind==='focus'&&!task(st.active.task))st.active=null;save();replan();render();finishSignIn().then(()=>{if(view==='connect')render()});setInterval(beat,2000);
+$('#ver').textContent=VERSIONS[0][0];load();st.sessions=st.sessions.filter(x=>x.start>Date.now()-400*DAY);if(st.active&&st.active.kind==='focus'&&!task(st.active.task))st.active=null;save();replan();render();finishSignIn().then(()=>{if(view==='connect')render()});setInterval(beat,2000);if(loaded)sweepPics();
 </script></body></html>

@@ -3,6 +3,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 PAGE=(ROOT/'daypace.html').as_uri()
 SHOTS=ROOT/'test/screenshots';SHOTS.mkdir(exist_ok=True)
 fails=[]
+ROUNDS=int(sys.argv[1]) if len(sys.argv)>1 else 1000
 from playwright.sync_api import sync_playwright
 ICS="""BEGIN:VCALENDAR
 BEGIN:VEVENT
@@ -41,6 +42,11 @@ DTEND;VALUE=DATE:20270102
 END:VEVENT
 END:VCALENDAR
 """.replace('\n','\r\n')
+def until(pg,js,ms=8000):  # the page's security policy blocks wait_for_function
+  for _ in range(ms//50):
+    if pg.evaluate(js):return
+    pg.wait_for_timeout(50)
+  raise SystemExit('timed out: '+js)
 def ck(n,c,x=''):
   if not c:fails.append(n)
   print('ok  ' if c else 'FAIL',n,x if not c else '')
@@ -54,7 +60,7 @@ with sync_playwright() as p:
   print(json.dumps(P(),indent=0))
   ck('due today first',g.evaluate("task(plan.days[0].segs[0].id).title")=='Review ticket backlog')
   # invariants over random states
-  r=g.evaluate("""()=>{let bad=[];const S=st;for(let k=0;k<250;k++){const s=fresh();s.projects.push({id:'p',name:'p'},{id:'q',name:'q'});const R=n=>Math.floor(Math.random()*n);s.settings.focus=[25,45,60][R(3)];
+  r=g.evaluate("""(ROUNDS)=>{let bad=[];const S=st;for(let k=0;k<ROUNDS;k++){const s=fresh();s.projects.push({id:'p',name:'p'},{id:'q',name:'q'});const R=n=>Math.floor(Math.random()*n);s.settings.focus=[25,45,60][R(3)];
    for(let i=0;i<R(18);i++)s.tasks.push(mk({project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90)}));
    for(let i=0;i<R(9);i++){const a=at(addDays('2026-12-28',R(4)),'08:00')+R(100)*5*MIN;s.blocks.push({id:'b'+i,title:'b',kind:'meeting',start:a,end:a+(1+R(20))*5*MIN,repeat:'none'})}
    for(let i=0;i<R(3);i++){const f=addDays('2026-12-28',R(8));s.off.push({id:'o'+i,from:f,to:R(2)?f:addDays(f,R(5)),title:'',...(R(2)?{}:{a:'12:00',z:'15:00',to:f})})}
@@ -66,7 +72,7 @@ with sync_playwright() as p:
    const base=layPlan(s,now,90,{dueOnly:true});for(const id in p.late)if(p.late[id]!=='far'&&!base.late[id])bad.push('high priority made a task late');
    for(const t of s.tasks)for(const b of blockers(s,t))if(p.finish[b.id]>p.first[t.id])bad.push('order');
    for(const t of s.tasks)if((tot[t.id]||0)<remOf(t)-.01)bad.push('unplaced '+remOf(t)+' '+tot[t.id])}
-   return [...new Set(bad)]}""");ck('250 random schedules hold',not r,r)
+   return [...new Set(bad)]}""",ROUNDS);ck(f'{ROUNDS} random schedules hold',not r,r)
   r=g.evaluate('''()=>{const D='2026-12-29',T=(bl,f)=>{const s=fresh();if(f)f(s);bl.forEach(([a,z,k],i)=>s.blocks.push({id:'b'+i,title:'m',kind:k||'meeting',start:at(D,a),end:at(D,z),repeat:'none'}));const l=busyFor(s,D).filter(b=>b.kind==='lunch');return l.map(b=>hm(b.s)+'-'+hm(b.e)+(b.stuck?' stuck':'')).join()};
    return [T([]),T([['12:30','13:30']]),T([['11:30','12:30']]),T([['12:00','13:00'],['13:00','14:00']]),T([['12:00','16:30']]),T([['08:00','16:30']]),T([['11:00','12:00']]),T([['13:00','14:00']]),T([['12:30','13:00']],s=>s.settings.lunchMove=false),T([['12:15','12:45','lunch']]),T([['12:00','13:00']],s=>s.lunch[D]={start:'12:30',len:30}),T([['12:00','13:00'],['13:30','15:30']]),T([['09:30','16:30']]),T([['12:00','16:30']],s=>s.blocks=[]),(()=>{const s=fresh();s.blocks.push({id:'z',title:'m',kind:'meeting',start:at(D,'12:00'),end:at(D,'16:30'),made:at(D,'11:30'),repeat:'none'});return busyFor(s,D).some(b=>b.stuck)?'stuck':'moved'})()]}''')
   want=['12:00-13:00','13:30-14:30','12:30-13:30','14:00-15:00','11:00-12:00','12:00-13:00 stuck','12:00-13:00','12:00-13:00','12:00-13:00','12:15-12:45','13:00-13:30','11:00-12:00','12:00-13:00 stuck','11:00-12:00','stuck']
@@ -139,7 +145,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk9')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk10')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -158,6 +164,25 @@ with sync_playwright() as p:
   k.clock.run_for(180*60000);ck('nothing changed, no reminder',not vis())
   k.fill('#cap','New thing');k.press('#cap','Enter');k.clock.run_for(60000);ck('changed, reminds',vis())
   k.click('nav >> text=Settings');k.fill('[name=backupHours]','0');k.click('text=Save settings');ck('can turn off',not vis());c3.close()
+  # pictures
+  import io,base64
+  from PIL import Image
+  def png(w,h,c):
+    x=io.BytesIO();Image.new('RGB',(w,h),c).save(x,'PNG');return x.getvalue()
+  c4=b.new_context(viewport={'width':1280,'height':900},timezone_id='America/Chicago',locale='en-US',accept_downloads=True);k=c4.new_page();k.on('pageerror',lambda e:errs.append(str(e)));k.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
+  k.goto(PAGE);k.click('text=Try it with sample tasks');k.locator('.task .name').first.click()
+  k.set_input_files('#picf',[{'name':'rack <b>.png','mimeType':'image/png','buffer':png(3000,1500,'#357')},{'name':'port.png','mimeType':'image/png','buffer':png(300,400,'#a53')}]);until(k,"pics.length===2&&document.querySelectorAll('#pics img[src]').length===2")
+  k.evaluate("(b)=>{const f=new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'shot.png',{type:'image/png'}),d=new DataTransfer();d.items.add(f);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true}))}",base64.b64encode(png(200,100,'#2a6')).decode());until(k,'pics.length===3')
+  k.locator('#pics').scroll_into_view_if_needed();k.screenshot(path=SHOTS/'20.png');k.locator('[data-a=rmpic]').nth(1).click();k.click('text=Save task')
+  n=k.evaluate("st.tasks.flatMap(t=>t.pics).map(p=>p.name).join()");ck('pictures saved',n=='rack <b>.png,shot.png',n);ck('counted on the task',k.locator('text=2 pictures').count()>=1)
+  k.reload();k.wait_for_timeout(400);ck('unused pictures cleared',k.evaluate("pdo('readonly',s=>s.count())")==2)
+  k.evaluate("start(st.tasks.find(t=>t.pics.length).id)");until(k,"document.querySelectorAll('.now img[src]').length===2");k.locator('.now .thumb button').first.click();until(k,"document.querySelector('#viewer').open");sz=k.evaluate("(async()=>{const i=document.querySelector('#viewer img');await i.decode();return [i.naturalWidth,i.naturalHeight]})()");ck('large picture resized',sz==[2000,1000],sz);k.screenshot(path=SHOTS/'21.png');k.click('#viewer >> text=Close')
+  k.set_input_files('main #picf',[{'name':'more.png','mimeType':'image/png','buffer':png(50,50,'#111')}]);until(k,"task(st.active.task).pics.length===3");ck('add while working',True)
+  k.set_input_files('main #picf',[{'name':'bad.png','mimeType':'image/png','buffer':b'nope'}]);k.wait_for_timeout(200);ck('bad file refused',k.evaluate("task(st.active.task).pics.length")==3 and 'couldn’t be read' in k.inner_text('#toast'))
+  k.click('nav >> text=Settings')
+  with k.expect_download() as d:k.click('main >> text=Save a backup')
+  bk=pathlib.Path(d.value.path()).read_bytes();ck('backup has pictures',len(json.loads(bk)['picData'])==3)
+  c5=b.new_context(locale='en-US');z=c5.new_page();z.goto(PAGE);z.click('nav >> text=Settings');z.set_input_files('#resf',{'name':'b.json','mimeType':'application/json','buffer':bk});until(z,"st.tasks.length===6");ck('restore brings pictures',z.evaluate("(async()=>{const p=st.tasks.flatMap(t=>t.pics);return p.length===3&&(await Promise.all(p.map(x=>getPic(x.id)))).every(Boolean)})()") and not z.evaluate("'picData' in st"));c4.close();c5.close()
   # live sync through a mocked Microsoft endpoint
   html=open(ROOT/'daypace.html').read();c2=b.new_context(timezone_id='America/Chicago');q=c2.new_page();req=[]
   q.on('pageerror',lambda e:errs.append(str(e)))

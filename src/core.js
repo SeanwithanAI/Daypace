@@ -136,7 +136,7 @@ function layPlan(st,now,horizon,mode){
           const slot=Math.min(Math.max(10,Math.ceil(len/5)*5),room);
           segs.push({kind:'task',id:hit.t.id,s:c,e:c+slot*MIN});
           if(!(hit.t.id in first))first[hit.t.id]=c;
-          c+=slot*MIN;finish[hit.t.id]=c;hit.rem-=len;used+=len;since+=len;
+          c+=slot*MIN;finish[hit.t.id]=c;hit.rem-=len;used+=len;since+=slot;
           if(since>=20&&q.some(x=>x.rem>0)){
             count++;const L=count%s.longEvery===0?s.longBrk:s.brk;
             if(c+(L+5)*MIN>z)break;

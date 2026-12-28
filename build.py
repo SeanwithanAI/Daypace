@@ -12,7 +12,7 @@ h=f'''<!DOCTYPE html>
 {r('style.css')}</style></head><body>
 <header><h1>Daypace <span id="ver" class="soft small" style="font-weight:400;white-space:nowrap"></span></h1><nav aria-label="Main"><button data-v="today">Today</button><button data-v="week">Week</button><button data-v="projects">Projects</button><button data-v="connect">Connect</button><button data-v="settings">Settings</button></nav>
 <form id="capture"><input id="cap" autocomplete="off" aria-label="Add a task" placeholder="Add a task, like: Update switch list 45m by Fri"><button class="primary">Add</button></form></header>
-<div id="hint" aria-live="polite"></div><div id="backup" role="status" hidden></div><main></main><dialog id="dlg" aria-label="Details"></dialog><div id="toast" role="status" hidden></div>
+<div id="hint" aria-live="polite"></div><div id="backup" role="status" hidden></div><main></main><dialog id="dlg" aria-label="Details"></dialog><dialog id="viewer" aria-label="Picture"></dialog><div id="toast" role="status" hidden></div>
 <script>{r('core.js')}
 {r('ui.js').replace("'use strict';",'',1)}</script></body></html>'''
 (ROOT/'daypace.html').write_text(h)
