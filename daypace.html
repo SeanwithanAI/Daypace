@@ -115,7 +115,7 @@ const addDays=(day,n)=>{const [y,m,d]=day.split('-').map(Number);return ymd(new 
 const dow=day=>new Date(at(day,'12:00')).getDay();
 const ceil5=t=>Math.ceil(t/(5*MIN))*5*MIN;
 const uid=()=>Math.random().toString(36).slice(2,9);
-const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri'},
+const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true},
  cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
 
 /* ---- calendar blocks for one day ---- */
@@ -125,14 +125,28 @@ function busyFor(st,day){
   if(wd&&lo!==null&&(lo||s.lunchOn)){const h=(lo&&lo.start)||s.lunch,l=(lo&&lo.len)||s.lunchLen;const a=at(day,h);out.push({s:a,e:a+l*MIN,title:'Lunch',kind:'lunch',id:'lunch'})}
   for(const b of st.blocks){
     if(st.ignored.includes(b.id))continue;
-    if(!b.repeat||b.repeat==='none'){if(b.start<d1&&b.end>d0)out.push({s:Math.max(b.start,d0),e:Math.min(b.end,d1),title:b.title,kind:b.kind,id:b.id,src:b.src});continue}
+    if(!b.repeat||b.repeat==='none'){if(b.start<d1&&b.end>d0)out.push({s:Math.max(b.start,d0),e:Math.min(b.end,d1),title:b.title,kind:b.kind,id:b.id,src:b.src,made:b.made});continue}
     const first=ymd(b.start);if(day<first||(b.skip||[]).includes(day))continue;
     if(b.repeat==='workdays'&&!wd)continue;
     if(b.repeat==='weekly'&&dow(day)!==dow(first))continue;
     const x=new Date(b.start),a=at(day,pad(x.getHours())+':'+pad(x.getMinutes()));
-    out.push({s:a,e:a+(b.end-b.start),title:b.title,kind:b.kind,id:b.id,rep:true});
+    out.push({s:a,e:a+(b.end-b.start),title:b.title,kind:b.kind,id:b.id,rep:true,made:b.made});
   }
+  // a lunch block made by hand replaces the usual one that day
+  if(out.some(b=>b.kind==='lunch'&&b.id!=='lunch')){const i=out.findIndex(b=>b.id==='lunch');if(i>=0)out.splice(i,1)}
+  if(s.lunchMove)for(const l of out.filter(b=>b.kind==='lunch'&&!b.src))moveLunch(l,out.filter(b=>b!==l),at(day,s.start),at(day,s.end));
   return out.sort((a,b)=>a.s-b.s||b.e-a.e);
+}
+/* slide lunch to right after the meeting, or right before it; at most 3 hours later or 2 hours earlier */
+function moveLunch(l,others,lo,hi){
+  const L=l.e-l.s,hit=t=>others.find(b=>b.s<t+L&&b.e>t),was=l.s;if(!hit(was))return;
+  let a=was,b=was,x;
+  while(a+L<=hi&&(x=hit(a)))a=ceil5(x.e);
+  while(b>=lo&&(x=hit(b)))b=Math.floor(x.s/(5*MIN))*5*MIN-L;
+  const made=Math.max(0,...others.filter(o=>o.s<was+L&&o.e>was).map(o=>o.made||0)); // never earlier than when the block was added
+  const to=a>=lo&&a+L<=hi&&a-was<=180*MIN?a:b>=Math.max(lo,made)&&was-b<=120*MIN?b:null;
+  if(to===null){l.stuck=true;return}
+  l.s=to;l.e=to+L;l.moved=true;
 }
 const dueOf=(st,t)=>{if(t.due)return t.due;const p=st.projects.find(p=>p.id===t.project);return p&&p.due||''};
 const remOf=t=>t.done?0:Math.max(t.est-t.spent,t.spent?15:5);
@@ -336,7 +350,7 @@ const KEY='daypace-v1',$=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'')
 let st=fresh(),plan,view='today',curProj=null,undo=null,saveOK=true,pending=null,token=null,moreTime='';
 const COL=['#3F6FE0','#C2447E','#18867A','#B8660F','#7A4FCB','#4B7F22','#B53B3B','#317C9E'];
 const nextCol=()=>COL.find(c=>!st.projects.some(p=>p.color===c))||COL[st.projects.length%COL.length];
-const VERSIONS=[['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
+const VERSIONS=[['12/28/2026 mk6','Lunch moves after or before a meeting that overlaps it.'],['12/28/2026 mk5','Sort project tasks by priority, due date or planned order, including No project. Fixed lowercase day names.'],['12/28/2026 mk4','Projects now have Step 1, Step 2, Step 3 and so on, with any number of tasks in each.'],['12/28/2026 mk3','Added Technical as a type of work. Added version names.'],['12/28/2026 mk2','Added ordered first steps to projects.'],['12/28/2026 mk1','First version.']];
 const TYPES=['Technical','Focused work','Admin','Support','Planning','Communication','Other'];
 const tm=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
 const dl=(day,long)=>{const t=ymd(Date.now());return day===t?'Today':day===addDays(t,1)?'Tomorrow':new Date(at(day,'12:00')).toLocaleDateString('en-US',{weekday:long?'long':'short',month:'short',day:'numeric'})};
@@ -360,12 +374,17 @@ function replan(){plan=buildPlan(st,Date.now())}
 /* every change goes through here, so every change can be undone and reports what moved */
 function commit(fn,msg,opt={}){
   const before=JSON.stringify(st),old=plan;fn();replan();save();
-  let text=msg||'';
+  let text=(typeof msg==='function'?msg():msg)||'';
   if(opt.moves&&old){
     const m=[],o=opt.moves;for(const t of st.tasks){if(t.done||t.id===o)continue;const a=old.first[t.id],b=plan.first[t.id];if(a&&(!b||b-a>=5*MIN))m.push({t,b})}
     if(m.length){const nd=m.filter(x=>x.b&&ymd(x.b)!==ymd(old.first[x.t.id]));
       text+=m.length===1?` Moved “${m[0].t.title}” to ${m[0].b?(ymd(m[0].b)===ymd(Date.now())?tm(m[0].b):dl(ymd(m[0].b))+', '+tm(m[0].b)):'later'}.`:` ${m.length} tasks start later${nd.length?`, ${nd.length} on another day`:''}.`}
   }
+  if(opt.moves&&old){const L=p=>new Map(p.days.map(d=>[d.day,d.busy.find(b=>b.kind==='lunch')])),o=L(old),ch=[],no=[];
+    for(const [day,b] of L(plan)){const a=o.get(day);if(!a||!b)continue;if(b.stuck&&!a.stuck)no.push(day);else if(b.s!==a.s&&(b.moved||a.moved))ch.push([day,b])}
+    const on=d=>d===ymd(Date.now())?'':' '+dl(d).replace(/^To/,'to');
+    if(ch.length)text+=ch.length===1?` Lunch${on(ch[0][0])} moves to ${tm(ch[0][1].s)}.`:` Lunch moves on ${ch.length} days.`;
+    if(no.length)text+=no.length===1?` There’s no room to move lunch${on(no[0])}.`:` There’s no room to move lunch on ${no.length} days.`}
   render();if(text)toast(text.trim(),before);
 }
 let tt;function toast(msg,before){const el=$('#toast');clearTimeout(tt);undo=before||null;el.innerHTML=`<span>${esc(msg)}</span>${before?'<button data-a="undo">Undo</button>':''}`;el.hidden=false;tt=setTimeout(()=>el.hidden=true,before?9000:6000)}
@@ -410,7 +429,7 @@ function tl(d,scale,o={}){
   for(const g of d.segs){if(g.kind==='break'){h+=box(g,'break',g.long?'Long break':'Break','','div');continue}
     const t=task(g.id);h+=box({...g,c:pc(t)},'task-s'+(g.on?' on':''),t.title,`data-a="edit" data-id="${t.id}"`)}
   const B=d.busy.map(b=>({...b}));B.forEach((b,i)=>{const p=B.find((q,j)=>j<i&&q.e>b.s&&!q.lane);if(p){b.lane=1;p.half=1}});
-  B.forEach(b=>h+=box(b,'busy',b.title,`data-a="block" data-id="${b.id}" data-day="${d.day}"`));
+  B.forEach(b=>h+=box(b,'busy',b.moved?b.title+' (moved for a meeting)':b.stuck?b.title+' (overlaps a meeting)':b.title,`data-a="block" data-id="${b.id}" data-day="${d.day}"`));
   if(isT&&now>=a&&now<=z)h+=`<div class="nowline" style="top:${Y(now)}px"></div>`;
   return `<div class="tl" data-day="${d.day}" data-a0="${a}" data-scale="${scale}" style="height:${H}px">${h}</div>`}
 function range(ds){const s=st.settings;let lo=24*60,hi=0;const m=(t,day)=>(t-at(day,'00:00'))/MIN;
@@ -434,10 +453,12 @@ function nowCard(){
   return `<section class="now stack"><p class="title">${st.tasks.some(t=>t.done)?'Your list is clear':'What do you need to get done?'}</p><p>Type a task in the box at the top. Add a length and a due date and it gets a spot in your day.</p>${st.tasks.length?'':'<div class="row"><button data-a="sample">Try it with sample tasks</button></div>'}</section>`}
 function lateBox(){const L=ordered(st).filter(t=>['late','none'].includes(plan.late[t.id]));if(!L.length)return'';
   return `<div class="alert stack"><b>${L.length===1?'This won’t be finished by its due date':L.length+' tasks won’t be finished by their due dates'}</b>${L.slice(0,4).map(t=>`<div class="row"><span class="grow">${esc(t.title)}<br><span class="small">Due ${dl(dueOf(st,t))}, on pace for ${plan.finish[t.id]&&plan.late[t.id]!=='none'?dl(ymd(plan.finish[t.id])):'later than the plan reaches'}</span></span>${t.pin?'':`<button data-a="pin" data-id="${t.id}">Do first</button>`}<button data-a="edit" data-id="${t.id}">Adjust</button></div>`).join('')}</div>`}
+function lunchBox(){const b=plan.days[0].busy.find(b=>b.stuck&&b.e>Date.now());if(!b||plan.days[0].busy.some(x=>x!==b&&x.e-x.s>=8*60*MIN))return'';
+  return `<div class="alert row"><span class="grow">Meetings leave no open ${dur((b.e-b.s)/MIN)} close to lunchtime today.</span><button data-a="block" data-id="${b.id}" data-day="${plan.days[0].day}">Change lunch</button></div>`}
 function vToday(){const D=plan.days[0],r=range([D]),o=ordered(st),cur=st.active&&st.active.task;
   const all=o.filter(t=>t.id!==cur).sort((a,b)=>(plan.first[a.id]||9e15)-(plan.first[b.id]||9e15)),td=all.filter(t=>plan.first[t.id]&&ymd(plan.first[t.id])===D.day),later=all.filter(t=>!td.includes(t));
   const dn=st.tasks.filter(t=>t.done&&t.doneAt&&ymd(t.doneAt)===D.day),mins=st.sessions.filter(x=>ymd(x.start)===D.day).reduce((a,x)=>a+x.min,0);
-  return `<div class="today"><div class="stack" style="gap:1.4rem">${nowCard()}${lateBox()}
+  return `<div class="today"><div class="stack" style="gap:1.4rem">${nowCard()}${lunchBox()}${lateBox()}
    ${td.length?`<section><h2>Planned today</h2><ul class="list">${td.map(t=>taskRow(t,{start:1})).join('')}</ul></section>`:''}
    ${later.length?`<section><h2>After today</h2><ul class="list">${later.slice(0,moreTime?999:5).map(t=>taskRow(t)).join('')}</ul>${later.length>5?`<button class="plain" data-a="more">${moreTime?'Show fewer':`Show all ${later.length}`}</button>`:''}</section>`:''}
    ${dn.length?`<section><h2>Finished today</h2><p class="soft small">${dn.length} ${dn.length===1?'task':'tasks'}${mins?`, ${dur(mins)} of focused time`:''}</p><ul class="list">${dn.map(t=>taskRow(t)).join('')}</ul></section>`:''}</div>
@@ -490,7 +511,7 @@ function vConn(){const c=st.cloud;return `<div class="set"><section class="stack
   <div class="row"><button data-a="cp" data-k="est">Copy “estimate my tasks”</button><button data-a="cp" data-k="cal">Copy “list my meetings”</button></div><p class="small soft">“Estimate my tasks” includes your open task titles, lengths and notes. “List my meetings” works only if your Copilot can read your Outlook calendar.</p><p><a href="https://m365.cloud.microsoft/chat" target="_blank" rel="noopener noreferrer">Open Copilot in a new tab</a></p>
   <form id="cpf" class="stack"><label class="f">Copilot’s answer<textarea name="x" rows="6" required placeholder="Paste the whole answer here"></textarea></label><div><button class="primary">Review the changes</button></div></form></section></div>`}
 function vSet(){const s=st.settings,I=(k,l,a)=>`<label class="f">${l}<input name="${k}" value="${s[k]}" ${a} required></label>`,n='type="number"';
-  return `<div class="set"><form id="setf" class="stack"><h2>Your workday</h2><div class="fields">${I('start','Starts','type="time"')}${I('end','Ends','type="time"')}<fieldset class="full row" style="border:0;padding:0;margin:0"><legend class="small" style="font-weight:600">Days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label class="c small"><input type="checkbox" name="d${i}" ${s.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset><label class="c full"><input type="checkbox" name="lunchOn" ${s.lunchOn?'checked':''}>Hold time for lunch every workday</label>${I('lunch','Lunch starts','type="time"')}${I('lunchLen','Lunch length (min)',n+' min="10" max="180"')}</div>
+  return `<div class="set"><form id="setf" class="stack"><h2>Your workday</h2><div class="fields">${I('start','Starts','type="time"')}${I('end','Ends','type="time"')}<fieldset class="full row" style="border:0;padding:0;margin:0"><legend class="small" style="font-weight:600">Days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label class="c small"><input type="checkbox" name="d${i}" ${s.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset><label class="c full"><input type="checkbox" name="lunchOn" ${s.lunchOn?'checked':''}>Hold time for lunch every workday</label><label class="c full"><input type="checkbox" name="lunchMove" ${s.lunchMove?'checked':''}>Move lunch when a meeting overlaps it</label>${I('lunch','Lunch starts','type="time"')}${I('lunchLen','Lunch length (min)',n+' min="10" max="180"')}</div>
   <h2>Pace</h2><div class="fields">${I('focus','Longest stretch without a break (min)',n+' min="15" max="180"')}${I('brk','Break (min)',n+' min="3" max="60"')}${I('longBrk','Long break (min)',n+' min="5" max="90"')}${I('longEvery','Long break after every … stretches',n+' min="1" max="10"')}${I('before','Wrap-up before meetings (min)',n+' min="0" max="60"')}${I('after','Reset after meetings (min)',n+' min="0" max="60"')}<label class="f full">Most task time in one day (hours)<input name="cap" value="${s.cap}" type="number" min="1" max="16" step="0.5" required><span class="small soft">Leaves room for surprises. Tasks due that day can go over.</span></label></div>
   <h2>Reminders</h2><label class="c"><input type="checkbox" name="sound" ${s.sound?'checked':''}>Play a soft chime when time is up</label><label class="c"><input type="checkbox" name="notify" ${s.notify?'checked':''}>Show desktop notifications</label><label class="f">Colors<select name="theme">${[['auto','Match my computer'],['light','Light'],['dark','Dark']].map(([a,b])=>`<option value="${a}" ${s.theme===a?'selected':''}>${b}</option>`).join('')}</select></label><div><button class="primary">Save settings</button></div></form>
   <section class="stack" style="align-content:start"><h2>How your estimates compare</h2>${TYPES.map(k=>{const r=ratio(k);return r?`<div class="row"><span class="grow">${k}</span><span class="soft">${r.x>1.08?`runs ${r.x.toFixed(1)}× your estimate`:r.x<.92?`runs ${r.x.toFixed(1)}× your estimate`:'close to your estimate'} (${r.n} tasks)</span></div>`:''}).join('')||'<p class="soft">Use the timer on 3 finished tasks of the same type and your usual overrun shows up here. It’s then offered when you add a similar task.</p>'}
@@ -547,9 +568,9 @@ function blockDlg(o){const b=o.id?st.blocks.find(b=>b.id===o.id):null,s=b?(b.rep
     const names={meeting:'Meeting',lunch:'Lunch',other:'Busy'},n={kind:f.kind,title:f.title.trim()||names[f.kind],start:S,end:E,repeat:f.repeat||'none'};
     if(b&&Object.values(names).includes(b.title)&&f.title===b.title)n.title=names[f.kind];
     if(b&&b.repeat!=='none'&&n.repeat!=='none'&&f.day===o.day){n.start=at(ymd(b.start),f.a);n.end=n.start+(E-S)}
-    commit(()=>{if(b)Object.assign(b,n);else{st.blocks.push({id:uid(),...n});if(n.kind==='lunch'&&n.repeat==='none')st.lunch[f.day]=null}},`${b?'Changed':'Blocked'} ${n.title}, ${tm(S)} to ${tm(E)}.`,{moves:'x'})})}
+    commit(()=>{if(b)Object.assign(b,n);else{st.blocks.push({id:uid(),made:Date.now(),...n});if(n.kind==='lunch'&&n.repeat==='none')st.lunch[f.day]=null}},`${b?'Changed':'Blocked'} ${n.title}, ${tm(S)} to ${tm(E)}.`,{moves:'x'})})}
 const hm=t=>{t=new Date(t);return pad(t.getHours())+':'+pad(t.getMinutes())};
-function lunchDlg(day){const b=busyFor(st,day).find(b=>b.id==='lunch');dlg(`<h2>Lunch ${dl(day,1).replace(/^To/,'to')}</h2><div class="fields"><label class="f">Starts<input type="time" name="a" value="${hm(b.s)}" required></label><label class="f">Length (min)<input type="number" name="l" min="10" max="240" value="${(b.e-b.s)/MIN}" required></label></div><p class="small soft">This changes one day. Set your usual lunch in Settings.</p>${foot('Save lunch',`<button type="button" class="danger" data-a="skiplunch" data-day="${day}">Skip lunch block</button>`)}`,f=>commit(()=>{st.lunch[day]={start:f.a,len:+f.l}},`Lunch is at ${tm(at(day,f.a))}.`,{moves:'x'}))}
+function lunchDlg(day){const b=busyFor(st,day).find(b=>b.id==='lunch');dlg(`<h2>Lunch ${dl(day,1).replace(/^To/,'to')}</h2><div class="fields"><label class="f">Starts<input type="time" name="a" value="${hm(b.s)}" required></label><label class="f">Length (min)<input type="number" name="l" min="10" max="240" value="${(b.e-b.s)/MIN}" required></label></div><p class="small soft">This changes one day. Set your usual lunch in Settings.</p>${foot('Save lunch',`<button type="button" class="danger" data-a="skiplunch" data-day="${day}">Skip lunch block</button>`)}`,f=>commit(()=>{st.lunch[day]={start:f.a,len:+f.l}},()=>{const b=busyFor(st,day).find(b=>b.id==='lunch');return b?`Lunch is at ${tm(b.s)}${b.moved?', clear of your meetings':''}.`:'Saved.'},{moves:'x'}))}
 function projDlg(id){const p=id?proj(id):{name:'',color:nextCol(),due:''};dlg(`<h2>${id?'Edit project':'New project'}</h2><label class="f">Name<input name="name" value="${esc(p.name)}" required maxlength="80" autofocus></label><div class="fields"><label class="f">Due date<input type="date" name="due" value="${p.due||''}"><span class="small soft">Its tasks use this date unless they have their own.</span></label><label class="f">Color<input type="color" name="color" value="${p.color}"></label></div>${id?`<label class="c"><input type="checkbox" name="archived" ${p.archived?'checked':''}>Archived</label>`:''}${foot(id?'Save project':'Create project',id?`<button type="button" class="danger" data-a="delproj" data-id="${id}">Delete</button>`:'')}`,f=>commit(()=>{const o={name:f.name.trim()||'Untitled',due:f.due,color:safeColor(f.color),archived:!!f.archived};if(id)Object.assign(p,o);else{const n={id:uid(),notes:'',log:[],...o};st.projects.push(n);curProj=n.id;view='projects'}},id?'Saved.':`Created “${f.name}”.`,{moves:'x'}))}
 
 /* ---- calendar and Copilot ---- */
@@ -596,8 +617,8 @@ const acts={
  step(e){commit(()=>{const s=task(e.id).steps[e.i];s.d=!s.d})},edit(e){taskDlg(e.id)},newtask(e){taskDlg(null,e.id)},
  pin(e){commit(()=>{st.tasks.forEach(t=>t.pin=t.id===e.id)},'Moved to the front.',{moves:e.id})},
  notnow(e){const d=nextWork();commit(()=>{const t=task(e.id);t.notBefore=d;t.pin=false},`“${task(e.id).title}” waits until ${dl(d)}.`)},
- interrupt(){const now=Date.now(),s=Math.floor(now/(5*MIN))*5*MIN;dlg(`<h2>Handle the interruption</h2><p class="soft">Your timer stops, your progress is saved, and the rest of the day moves back.</p><label class="f">What is it? (optional)<input name="t" maxlength="200"></label><label class="f">How long will it take?<select name="m">${[15,30,45,60,90,120].map(m=>`<option value="${m}" ${m===30?'selected':''}>${dur(m)}</option>`).join('')}</select></label>${foot('Make room')}`,f=>{D.close();askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),title:f.t.trim()||'Interruption',kind:'other',start:s,end:s+f.m*MIN,repeat:'none'})},`Made room until ${tm(s+f.m*MIN)}.`,{moves:'x'}))})},
- block30(){const s=Math.floor(Date.now()/(5*MIN))*5*MIN;askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),title:'Busy',kind:'other',start:s,end:s+30*MIN,repeat:'none'})},`Blocked until ${tm(s+30*MIN)}.`,{moves:'x'}))},
+ interrupt(){const now=Date.now(),s=Math.floor(now/(5*MIN))*5*MIN;dlg(`<h2>Handle the interruption</h2><p class="soft">Your timer stops, your progress is saved, and the rest of the day moves back.</p><label class="f">What is it? (optional)<input name="t" maxlength="200"></label><label class="f">How long will it take?<select name="m">${[15,30,45,60,90,120].map(m=>`<option value="${m}" ${m===30?'selected':''}>${dur(m)}</option>`).join('')}</select></label>${foot('Make room')}`,f=>{D.close();askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),made:Date.now(),title:f.t.trim()||'Interruption',kind:'other',start:s,end:s+f.m*MIN,repeat:'none'})},`Made room until ${tm(s+f.m*MIN)}.`,{moves:'x'}))})},
+ block30(){const s=Math.floor(Date.now()/(5*MIN))*5*MIN;askLong(m=>commit(()=>{logActive(m);st.blocks.push({id:uid(),made:Date.now(),title:'Busy',kind:'other',start:s,end:s+30*MIN,repeat:'none'})},`Blocked until ${tm(s+30*MIN)}.`,{moves:'x'}))},
  newblock(){const s=ceil5(Date.now()+5*MIN);blockDlg({s,e:s+30*MIN})},block(e){e.id==='lunch'?lunchDlg(e.day):blockDlg({id:e.id,day:e.day})},
  endblock(e){const now=Date.now(),day=ymd(now);commit(()=>{if(e.id==='lunch'){const b=busyFor(st,day).find(b=>b.id==='lunch');st.lunch[day]={start:hm(b.s),len:Math.max(1,Math.floor((now-b.s)/MIN))};return}const b=st.blocks.find(b=>b.id===e.id);if(b.repeat&&b.repeat!=='none'){(b.skip=b.skip||[]).push(day);const s=at(day,hm(b.start));st.blocks.push({...b,id:uid(),repeat:'none',skip:[],start:s,end:Math.max(s+MIN,now)})}else b.end=Math.max(b.start+MIN,now)},'Time freed up.')},
  delblock(e){D.close();const b=st.blocks.find(b=>b.id===e.id);commit(()=>{if(b.src)st.ignored.push(b.id);else st.blocks=st.blocks.filter(x=>x!==b)},b.src?`Ignoring “${b.title}”.`:'Block deleted.')},
@@ -622,7 +643,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,o=for
   else if(f.id==='cpf')review(o.x);
   else if(f.id==='cloudf'){if(!/^[\w.-]{3,}$/.test(o.client.trim())||!/^[\w.-]{3,}$/.test(o.tenant.trim()))return toast('Enter both IDs first.');st.cloud={client:o.client.trim(),tenant:o.tenant.trim(),gov:!!o.gov};save();token?sync():signIn()}
   else if(f.id==='setf'){const days=[0,1,2,3,4,5,6].filter(i=>o['d'+i]);if(!days.length)return toast('Pick at least one workday.');if(o.end<=o.start)return toast('Your day needs to end after it starts.');
-    const n={start:o.start,end:o.end,lunch:o.lunch,days,lunchOn:!!o.lunchOn,sound:!!o.sound,notify:!!o.notify,theme:o.theme};['lunchLen','focus','brk','longBrk','longEvery','before','after','cap'].forEach(k=>n[k]=+o[k]);if(n.notify&&'Notification'in window&&Notification.permission==='default')Notification.requestPermission();commit(()=>{st.settings={...st.settings,...n}},'Settings saved.',{moves:'x'})}});
+    const n={start:o.start,end:o.end,lunch:o.lunch,days,lunchOn:!!o.lunchOn,lunchMove:!!o.lunchMove,sound:!!o.sound,notify:!!o.notify,theme:o.theme};['lunchLen','focus','brk','longBrk','longEvery','before','after','cap'].forEach(k=>n[k]=+o[k]);if(n.notify&&'Notification'in window&&Notification.permission==='default')Notification.requestPermission();commit(()=>{st.settings={...st.settings,...n}},'Settings saved.',{moves:'x'})}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='cap')hint();if(t.dataset.note){task(t.dataset.note).notes=t.value;save()}if(t.dataset.pnote){proj(t.dataset.pnote).notes=t.value;save()}if(t.dataset.st)steps[t.dataset.st].t=t.value;if(t.dataset.sd)steps[t.dataset.sd].d=t.checked;if(t.name==='est'||t.name==='type')sugg()});
 document.addEventListener('keydown',e=>{if(e.target.id==='ns'&&e.key==='Enter'){e.preventDefault();acts.addstep()}if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!D.open){e.preventDefault();$('#cap').focus()}});
 document.addEventListener('change',async e=>{if(e.target.dataset.sort!==undefined){st.settings.sort=e.target.value;save();render();const x=$('[data-sort]');if(x)x.focus();return}if(e.target.name==='project'){const x=$('[name=stage]',D);if(x)x.innerHTML=stageOpts(e.target.value,0)}const f=e.target.files&&e.target.files[0];if(!f)return;
