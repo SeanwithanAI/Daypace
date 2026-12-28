@@ -56,18 +56,33 @@ const remOf=t=>t.done?0:Math.max(t.est-t.spent,t.spent?15:5);
 const stageOf=(st,t)=>t.stage>0&&st.projects.some(p=>p.id===t.project)?t.stage:0;
 const blockers=(st,t)=>{const n=stageOf(st,t);return n<2?[]:st.tasks.filter(x=>x.project===t.project&&!x.done&&x.stage>0&&x.stage<n).sort((a,b)=>a.stage-b.stage||a.created-b.created)};
 const maxStage=(st,p)=>Math.max(0,...st.tasks.filter(t=>t.project===p).map(t=>t.stage||0));
-function ordered(st){
+/* order of work: 0 marked first, 1 due today (or needed ahead of high priority to make its date), 2 high priority, 3 nearest due date */
+let boost=new Set();
+function ordered(st,now=Date.now(),mode={boost}){
+  const today=ymd(now),open=st.tasks.filter(t=>!t.done),u=new Map();
+  for(const t of open){const due=dueOf(st,t)||'9999';
+    u.set(t,{due,pri:t.pri,cls:t.pin?0:mode.dueOnly?3:mode.boost.has(t.id)||(due!=='9999'&&lastWork(st,due)<=today)?1:t.pri===1?2:3})}
+  const own=new Map([...u].map(([t,x])=>[t,{...x}]));
   // a task is as urgent as the most urgent task waiting on it
-  const open=st.tasks.filter(t=>!t.done),u=new Map(open.map(t=>[t,{pin:!!t.pin,due:dueOf(st,t)||'9999',pri:t.pri}]));
-  for(const t of open)for(const b of blockers(st,t)){const x=u.get(b),y=u.get(t);x.pin=x.pin||!!t.pin;const d=dueOf(st,t)||'9999';if(d<x.due)x.due=d;x.pri=Math.min(x.pri,t.pri)}
+  for(const t of open)for(const b of blockers(st,t)){const x=u.get(b),y=own.get(t);x.cls=Math.min(x.cls,y.cls);if(y.due<x.due)x.due=y.due;x.pri=Math.min(x.pri,y.pri)}
   ordered.urgency=u;
   return open.sort((a,b)=>{const x=u.get(a),y=u.get(b);
-    if(x.pin!==y.pin)return x.pin?-1:1;
-    return x.due<y.due?-1:x.due>y.due?1:x.pri-y.pri||(stageOf(st,a)||1)-(stageOf(st,b)||1)||a.created-b.created});
+    return x.cls-y.cls||(x.due<y.due?-1:x.due>y.due?1:0)||x.pri-y.pri||(stageOf(st,a)||1)-(stageOf(st,b)||1)||a.created-b.created});
+}
+/* high priority goes first, unless that would make a task late that could have been on time: then that task moves ahead */
+function buildPlan(st,now,horizon=90){
+  const missed=p=>Object.keys(p.late).filter(id=>p.late[id]!=='far');
+  const byDate=layPlan(st,now,horizon,{dueOnly:true}),ok=new Set(missed(byDate)),b=new Set();let p;
+  for(let i=0;i<=st.tasks.length;i++){
+    p=layPlan(st,now,horizon,{boost:b});
+    const hurt=missed(p).filter(id=>!ok.has(id));if(!hurt.length){boost=b;return p}
+    const add=hurt.filter(id=>!b.has(id));if(!add.length)break;add.forEach(id=>b.add(id));
+  }
+  boost=b;return byDate;
 }
 /* ---- the scheduler: due dates first, focus chunks, breaks, around busy time ---- */
-function buildPlan(st,now,horizon=90){
-  const s=st.settings,today=ymd(now),q=ordered(st).map(t=>({t,due:dueOf(st,t),urg:ordered.urgency.get(t),rem:remOf(t)}));
+function layPlan(st,now,horizon,mode){
+  const s=st.settings,today=ymd(now),q=ordered(st,now,mode).map(t=>({t,due:dueOf(st,t),urg:ordered.urgency.get(t),rem:remOf(t)}));
   for(const x of q){const b=blockers(st,x.t);x.wait=q.filter(y=>b.includes(y.t));x.last=x.urg.due==='9999'?'9999':lastWork(st,x.urg.due)} // due while off counts as due the last workday before
   const days=[],first={},finish={},A=st.active;
   for(let i=0;i<horizon;i++){
@@ -111,7 +126,7 @@ function buildPlan(st,now,horizon=90){
             let n=Math.min(x.rem,quota,room);
             if(x.rem-n<10&&x.rem<=quota+10&&x.rem<=room)n=x.rem;
             if(n<Math.min(15,x.rem))continue;
-            if(used+n>s.cap*60&&!(x.last<=day)&&!x.urg.pin)continue;
+            if(used+n>s.cap*60&&!(x.last<=day)&&x.urg.cls!==0)continue;
             hit=x;len=n;break;
           }
           if(!hit){

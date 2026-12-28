@@ -2,7 +2,7 @@
 
 A day planner in one HTML file. It fits your tasks around meetings, adds breaks, and reschedules when something changes. There is no server and no tracking, and your tasks stay in your browser.
 
-**Current version:** 12/28/2026 mk7
+**Current version:** 12/28/2026 mk8
 
 ## Get started
 
@@ -16,7 +16,7 @@ The box understands a length (`45m`, `1h30m`), a due date (`by Fri`, `by 1/15`),
 
 | Feature | How it works |
 |---|---|
-| Planning | Tasks with due dates go first, then higher priority. Long tasks are split into stretches. |
+| Planning | Work due today goes first, then high priority, then the nearest due date. High priority never makes another task miss a due date it could have met. Long tasks are split into stretches. |
 | Breaks | 10 minutes after up to 45 minutes of work, and a longer one after every third stretch. All adjustable. |
 | Changing times | Use − and + on a task, or +5 and +15 while the timer runs. Everything after it shifts. |
 | Blocking time | Drag across the day, or press **Block time**. Tasks move later or to the next day. |
@@ -74,6 +74,7 @@ Versions are named by date and revision. Numbering restarts at mk1 each day.
 
 | Version | What changed |
 |---|---|
+| 12/28/2026 mk8 | High priority and the nearest due dates are scheduled soonest. Project list sorted by due date |
 | 12/28/2026 mk7 | Time off, for whole days or part of a day |
 | 12/28/2026 mk6 | Lunch moves around meetings that overlap it |
 | 12/28/2026 mk5 | Sorting in projects and No project. Fixed lowercase day names |

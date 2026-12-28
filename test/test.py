@@ -63,6 +63,7 @@ with sync_playwright() as p:
    for(const d of p.days){let e=0,run=0,pe=0;for(const g of d.segs){if(g.s<e)bad.push('overlap');if(g.s<now&&d.day==='2026-12-28')bad.push('past');if(g.e>at(d.day,'17:00'))bad.push('after hours');e=g.e;
      for(const b of d.busy)if(g.s<b.e&&g.e>b.s)bad.push('busy '+tm(g.s)+' '+b.title);
      if(g.kind==='task'){run=g.s===pe?run+(g.e-g.s)/MIN:(g.e-g.s)/MIN;if(run>s.settings.focus+15)bad.push('run '+run);pe=g.e;tot[g.id]=(tot[g.id]||0)+(g.e-g.s)/MIN}else{run=0}}}
+   const base=layPlan(s,now,90,{dueOnly:true});for(const id in p.late)if(p.late[id]!=='far'&&!base.late[id])bad.push('high priority made a task late');
    for(const t of s.tasks)for(const b of blockers(s,t))if(p.finish[b.id]>p.first[t.id])bad.push('order');
    for(const t of s.tasks)if((tot[t.id]||0)<remOf(t)-.01)bad.push('unplaced '+remOf(t)+' '+tot[t.id])}
    return [...new Set(bad)]}""");ck('250 random schedules hold',not r,r)
@@ -73,6 +74,12 @@ with sync_playwright() as p:
   g.click('text=Block time');g.fill('[name=a]','12:00');g.fill('[name=z]','13:00');g.click('text=Block this time');print(g.inner_text('#toast'));g.wait_for_timeout(100);g.screenshot(path=SHOTS/'15.png');g.click('#toast button')
   g.click('text=Block time');g.fill('[name=a]','10:00');g.fill('[name=z]','16:30');g.click('text=Block this time');print(g.inner_text('#toast'));g.click('#toast button')
   g.click('text=Block time');g.fill('[name=a]','09:30');g.fill('[name=z]','16:30');g.click('text=Block this time');print(g.inner_text('#toast'));ck('no-room notice',g.locator('text=leave no open').count()==1);g.click('#toast button')
+  r=g.evaluate('''()=>{const N=at('2026-12-28','08:00'),run=(ts,ps=[])=>{const s=fresh();s.projects=ps;s.tasks=ts.map((o,i)=>mk({title:'t'+i,est:60,...o}));const p=buildPlan(s,N);return s.tasks.slice().sort((a,b)=>p.first[a.id]-p.first[b.id]).map(t=>t.title).join()+' '+Object.values(p.late).filter(x=>x!=='far').length};
+   return [run([{title:'later',due:'2027-01-15'},{title:'high',pri:1},{title:'soon',due:'2026-12-31'}]),
+    run([{title:'high',pri:1},{title:'today',due:'2026-12-28'}]),
+    run([{title:'plain'},{title:'far',project:'b'},{title:'near',project:'a'}],[{id:'a',name:'a',due:'2026-12-31'},{id:'b',name:'b',due:'2027-01-20'}]),
+    run([{title:'high',pri:1,est:600},{title:'tight',est:300,due:'2026-12-29'}])]}''')
+  ck('high priority and near dates first',r==['high,soon,later 0','today,high 0','near,far,plain 0','tight,high 0'],r)
   # time off
   g.click('.today >> text=Time off >> nth=0') if False else g.click('[data-a=newoff]');ck('defaults next workday',g.input_value('[name=from]')=='2026-12-29')
   g.fill('[name=to]','2026-12-28');g.click('#dform .primary');ck('bad range refused',g.locator('#derr').is_visible())
@@ -132,7 +139,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk7')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk8')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
