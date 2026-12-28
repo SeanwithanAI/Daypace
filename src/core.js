@@ -6,7 +6,7 @@ const addDays=(day,n)=>{const [y,m,d]=day.split('-').map(Number);return ymd(new 
 const dow=day=>new Date(at(day,'12:00')).getDay();
 const ceil5=t=>Math.ceil(t/(5*MIN))*5*MIN;
 const uid=()=>Math.random().toString(36).slice(2,9);
-const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true},
+const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true,backupHours:2},
  cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],off:[],sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
 
 /* ---- time off ---- */

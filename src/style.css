@@ -26,6 +26,7 @@ nav button{background:none;border-color:transparent;color:var(--soft)}
 nav button[aria-current=page]{color:var(--ink);background:var(--panel);border-color:var(--line)}
 #capture{flex:1 1 330px;min-width:0;max-width:100%;position:relative;display:flex;gap:.5rem}
 #hint{padding:0 1.5rem;min-height:1.6rem}
+#backup{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.2rem 1.5rem .8rem;padding:.7rem 1rem;border-radius:10px;background:var(--panel);border:2px solid var(--accent)}
 main{padding:.5rem 1.5rem 5rem;max-width:1500px;margin:auto}
 .today{display:grid;grid-template-columns:minmax(330px,5fr) minmax(340px,6fr);gap:2rem;align-items:start}
 .now{background:var(--tint);border-radius:18px;padding:1.4rem;position:relative;overflow:hidden}

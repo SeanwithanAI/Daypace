@@ -4,7 +4,7 @@
 
 **Day Planner: fits your tasks around your meetings, adds breaks, and reshuffles when the day changes**
 
-![Version](https://img.shields.io/badge/version-2026--12--28%20mk8-2F43C9)
+![Version](https://img.shields.io/badge/version-2026--12--28%20mk9-2F43C9)
 ![Single file](https://img.shields.io/badge/single%20file-HTML-1A2145)
 ![No account needed](https://img.shields.io/badge/no%20sign--up-required-334155)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a)
@@ -38,6 +38,7 @@ Daypace plans your day for you. Add a task with how long it takes and when it's 
 - **Quick add.** Type `Update switch list 45m by Fri !high #Network` for the length, due date, priority and project in one line.
 - **Works with Outlook.** Import a calendar file, or connect live with your Microsoft 365 admin's approval. See [Outlook and Copilot](#outlook-and-copilot).
 - **Help from Copilot.** Copy a ready-made request, paste the answer back, and review it before anything changes.
+- **Backup reminders.** Every 2 hours, if something has changed since your last backup. Change how often in Settings, or turn it off.
 - **Light, dark or automatic** colors, and a layout that fits a phone.
 - **Private by design.** No account, no tracking, no ads. The page contacts nothing unless you turn on live Outlook sync, and then only Microsoft.
 
@@ -80,7 +81,7 @@ Live sync has only been tested against a simulated Microsoft server so far, not 
 
 ## Where your data is stored
 
-In the browser you use, on that device only. It isn't encrypted, and clearing your browser's data erases it, so save a backup regularly.
+In the browser you use, on that device only. It isn't encrypted, and clearing your browser's data erases it. Daypace reminds you to save a backup every 2 hours if something has changed.
 
 Backups and calendar files hold your real tasks and meetings, so don't add them to this repo. `.gitignore` skips `.ics` files and Daypace backups.
 
@@ -110,6 +111,7 @@ Releases are named with their date and a number: `mk1`, `mk2`, `mk3`… The coun
 
 | Version | Notes |
 |---|---|
+| **2026-12-28 mk9** | **Backup reminders** every 2 hours when something has changed since your last backup. Backup files now include the time in their name. |
 | **2026-12-28 mk8** | **Important work first.** High-priority tasks and the nearest due dates are scheduled soonest, without making anything else late. The project list puts the nearest due date at the top. |
 | **2026-12-28 mk7** | **Time off** for whole days or part of a day. Work due while you're away is planned for before you leave. |
 | **2026-12-28 mk6** | **Lunch moves** after or before a meeting that overlaps it. |

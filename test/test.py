@@ -139,7 +139,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk8')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk9')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -147,6 +147,17 @@ with sync_playwright() as p:
     g.set_viewport_size({'width':390,'height':844});g.click(f'nav >> text={v}');o=g.evaluate('document.documentElement.scrollWidth');ck('mobile '+v,o<=390,o)
     if o>390:print(g.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391).slice(0,6).map(e=>e.tagName+e.className+e.id+Math.round(e.getBoundingClientRect().right))"))
     if v=='Today':g.screenshot(path=SHOTS/'11.png')
+  # backup reminder
+  c3=b.new_context(viewport={'width':1280,'height':800},timezone_id='America/Chicago',locale='en-US',accept_downloads=True);k=c3.new_page();k.on('pageerror',lambda e:errs.append(str(e)))
+  k.clock.install(time=datetime.datetime(2026,12,28,14,0,tzinfo=datetime.timezone.utc));k.goto(PAGE);vis=lambda:k.locator('#backup').is_visible()
+  k.clock.run_for(130*60000);ck('no reminder when empty',not vis())
+  k.click('text=Try it with sample tasks');k.clock.run_for(115*60000);ck('quiet before 2 hours',not vis());k.click('nav >> text=Settings');k.clock.run_for(7*60000);ck('reminds at 2 hours on any page',vis());k.click('nav >> text=Today');k.wait_for_timeout(100);k.screenshot(path=SHOTS/'19.png')
+  k.click('#backup >> text=Not now');ck('not now hides it',not vis());k.clock.run_for(121*60000);ck('comes back 2 hours later',vis())
+  with k.expect_download() as d:k.click('#backup .primary')
+  j=json.loads(pathlib.Path(d.value.path()).read_text());ck('backup file',len(j['tasks'])==6 and d.value.suggested_filename=='daypace-backup-2026-12-28-1413.json',d.value.suggested_filename);ck('hidden after backup',not vis())
+  k.clock.run_for(180*60000);ck('nothing changed, no reminder',not vis())
+  k.fill('#cap','New thing');k.press('#cap','Enter');k.clock.run_for(60000);ck('changed, reminds',vis())
+  k.click('nav >> text=Settings');k.fill('[name=backupHours]','0');k.click('text=Save settings');ck('can turn off',not vis());c3.close()
   # live sync through a mocked Microsoft endpoint
   html=open(ROOT/'daypace.html').read();c2=b.new_context(timezone_id='America/Chicago');q=c2.new_page();req=[]
   q.on('pageerror',lambda e:errs.append(str(e)))
