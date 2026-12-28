@@ -1,0 +1,160 @@
+import json,datetime,pathlib,sys
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+PAGE=(ROOT/'daypace.html').as_uri()
+SHOTS=ROOT/'test/screenshots';SHOTS.mkdir(exist_ok=True)
+fails=[]
+from playwright.sync_api import sync_playwright
+ICS="""BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:a
+SUMMARY:Standup\\, daily
+DTSTART;TZID=Central Standard Time:20261102T083000
+DTEND;TZID=Central Standard Time:20261102T084500
+RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
+EXDATE;TZID=Central Standard Time:20261230T083000
+END:VEVENT
+BEGIN:VEVENT
+UID:a
+RECURRENCE-ID;TZID=Central Standard Time:20261229T083000
+SUMMARY:Standup moved
+DTSTART;TZID=Central Standard Time:20261229T100000
+DTEND;TZID=Central Standard Time:20261229T101500
+END:VEVENT
+BEGIN:VEVENT
+UID:b
+SUMMARY:Vendor call
+DTSTART:20261228T200000Z
+DTEND:20261228T210000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:c
+SUMMARY:Second Tuesday
+DTSTART;TZID=Eastern Standard Time:20260113T140000
+DTEND;TZID=Eastern Standard Time:20260113T150000
+RRULE:FREQ=MONTHLY;BYDAY=2TU
+END:VEVENT
+BEGIN:VEVENT
+UID:d
+SUMMARY:Holiday
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+END:VEVENT
+END:VCALENDAR
+""".replace('\n','\r\n')
+def ck(n,c,x=''):
+  if not c:fails.append(n)
+  print('ok  ' if c else 'FAIL',n,x if not c else '')
+with sync_playwright() as p:
+  b=p.chromium.launch();c=b.new_context(viewport={'width':1360,'height':950},timezone_id='America/Chicago',locale='en-US');g=c.new_page()
+  errs=[];g.on('pageerror',lambda e:errs.append(str(e)));g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
+  g.clock.install(time=datetime.datetime(2026,12,28,15,2,tzinfo=datetime.timezone.utc))  # Mon 9:02 AM CT
+  g.goto(PAGE);g.screenshot(path=SHOTS/'0.png')
+  g.click('text=Try it with sample tasks');g.wait_for_timeout(200);g.screenshot(path=SHOTS/'1.png',full_page=True)
+  P=lambda:g.evaluate("plan.days.slice(0,3).map(d=>[d.day,...d.segs.map(s=>[s.kind,s.id&&task(s.id).title,tm(s.s),tm(s.e)].join(' | ')),...d.busy.map(b=>b.title+' '+tm(b.s)+'-'+tm(b.e))])")
+  print(json.dumps(P(),indent=0))
+  ck('due today first',g.evaluate("task(plan.days[0].segs[0].id).title")=='Review ticket backlog')
+  # invariants over random states
+  r=g.evaluate("""()=>{let bad=[];const S=st;for(let k=0;k<250;k++){const s=fresh();s.projects.push({id:'p',name:'p'},{id:'q',name:'q'});const R=n=>Math.floor(Math.random()*n);s.settings.focus=[25,45,60][R(3)];
+   for(let i=0;i<R(18);i++)s.tasks.push(mk({project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90)}));
+   for(let i=0;i<R(9);i++){const a=at(addDays('2026-12-28',R(4)),'08:00')+R(100)*5*MIN;s.blocks.push({id:'b'+i,title:'b',kind:'meeting',start:a,end:a+(1+R(20))*5*MIN,repeat:'none'})}
+   for(let i=0;i<R(3);i++){const f=addDays('2026-12-28',R(8));s.off.push({id:'o'+i,from:f,to:R(2)?f:addDays(f,R(5)),title:'',...(R(2)?{}:{a:'12:00',z:'15:00',to:f})})}
+   const now=at('2026-12-28','07:00')+R(700)*MIN,p=buildPlan(s,now);const tot={};
+   for(const d of p.days)if(dayOff(s,d.day)&&d.segs.length)bad.push('worked on day off');
+   for(const d of p.days){let e=0,run=0,pe=0;for(const g of d.segs){if(g.s<e)bad.push('overlap');if(g.s<now&&d.day==='2026-12-28')bad.push('past');if(g.e>at(d.day,'17:00'))bad.push('after hours');e=g.e;
+     for(const b of d.busy)if(g.s<b.e&&g.e>b.s)bad.push('busy '+tm(g.s)+' '+b.title);
+     if(g.kind==='task'){run=g.s===pe?run+(g.e-g.s)/MIN:(g.e-g.s)/MIN;if(run>s.settings.focus+15)bad.push('run '+run);pe=g.e;tot[g.id]=(tot[g.id]||0)+(g.e-g.s)/MIN}else{run=0}}}
+   for(const t of s.tasks)for(const b of blockers(s,t))if(p.finish[b.id]>p.first[t.id])bad.push('order');
+   for(const t of s.tasks)if((tot[t.id]||0)<remOf(t)-.01)bad.push('unplaced '+remOf(t)+' '+tot[t.id])}
+   return [...new Set(bad)]}""");ck('250 random schedules hold',not r,r)
+  r=g.evaluate('''()=>{const D='2026-12-29',T=(bl,f)=>{const s=fresh();if(f)f(s);bl.forEach(([a,z,k],i)=>s.blocks.push({id:'b'+i,title:'m',kind:k||'meeting',start:at(D,a),end:at(D,z),repeat:'none'}));const l=busyFor(s,D).filter(b=>b.kind==='lunch');return l.map(b=>hm(b.s)+'-'+hm(b.e)+(b.stuck?' stuck':'')).join()};
+   return [T([]),T([['12:30','13:30']]),T([['11:30','12:30']]),T([['12:00','13:00'],['13:00','14:00']]),T([['12:00','16:30']]),T([['08:00','16:30']]),T([['11:00','12:00']]),T([['13:00','14:00']]),T([['12:30','13:00']],s=>s.settings.lunchMove=false),T([['12:15','12:45','lunch']]),T([['12:00','13:00']],s=>s.lunch[D]={start:'12:30',len:30}),T([['12:00','13:00'],['13:30','15:30']]),T([['09:30','16:30']]),T([['12:00','16:30']],s=>s.blocks=[]),(()=>{const s=fresh();s.blocks.push({id:'z',title:'m',kind:'meeting',start:at(D,'12:00'),end:at(D,'16:30'),made:at(D,'11:30'),repeat:'none'});return busyFor(s,D).some(b=>b.stuck)?'stuck':'moved'})()]}''')
+  want=['12:00-13:00','13:30-14:30','12:30-13:30','14:00-15:00','11:00-12:00','12:00-13:00 stuck','12:00-13:00','12:00-13:00','12:00-13:00','12:15-12:45','13:00-13:30','11:00-12:00','12:00-13:00 stuck','11:00-12:00','stuck']
+  ck('lunch moves',r==want,[x for x in zip(r,want) if x[0]!=x[1]])
+  g.click('text=Block time');g.fill('[name=a]','12:00');g.fill('[name=z]','13:00');g.click('text=Block this time');print(g.inner_text('#toast'));g.wait_for_timeout(100);g.screenshot(path=SHOTS/'15.png');g.click('#toast button')
+  g.click('text=Block time');g.fill('[name=a]','10:00');g.fill('[name=z]','16:30');g.click('text=Block this time');print(g.inner_text('#toast'));g.click('#toast button')
+  g.click('text=Block time');g.fill('[name=a]','09:30');g.fill('[name=z]','16:30');g.click('text=Block this time');print(g.inner_text('#toast'));ck('no-room notice',g.locator('text=leave no open').count()==1);g.click('#toast button')
+  # time off
+  g.click('.today >> text=Time off >> nth=0') if False else g.click('[data-a=newoff]');ck('defaults next workday',g.input_value('[name=from]')=='2026-12-29')
+  g.fill('[name=to]','2026-12-28');g.click('#dform .primary');ck('bad range refused',g.locator('#derr').is_visible())
+  g.fill('[name=to]','2026-12-31');g.screenshot(path=SHOTS/'16.png');g.click('#dform .primary');print(g.inner_text('#toast'))
+  ck('days off empty',g.evaluate("plan.days.slice(1,4).every(d=>!d.segs.length&&!d.work&&!d.busy.some(b=>b.kind==='lunch'))"))
+  ck('not today skips time off',g.evaluate('nextWork()')=='2027-01-01');g.click('nav >> text=Week');g.wait_for_timeout(100);g.screenshot(path=SHOTS/'17.png',full_page=True)
+  r=g.evaluate('''()=>{const s=fresh();s.settings.cap=1;s.tasks=[mk({title:'a',est:180,due:'2026-12-30'})];s.off=[{id:'x',from:'2026-12-29',to:'2026-12-31'}];const p=buildPlan(s,at('2026-12-28','08:00'));return [ymd(p.finish[s.tasks[0].id]),Object.keys(p.late).length]}''')
+  ck('due while off finishes before',r==['2026-12-28',0],r)
+  g.click('nav >> text=Settings');g.click('[data-a=editoff]');g.fill('[name=from]','2026-12-28');g.click('#dform .primary');g.click('nav >> text=Today');g.wait_for_timeout(100);g.screenshot(path=SHOTS/'18.png');ck('off card names due tasks',g.locator('.now >> text=Due before then:').count()==1 and 'Review ticket backlog' in g.inner_text('.now'));ck('off today card',g.locator('text=You’re off today').count()==1)
+  g.click('text=Change time off');g.select_option('[name=how]','part');g.fill('[name=a]','12:00');g.click('#dform .primary');ck('afternoon off',g.evaluate("plan.days[0].segs.every(x=>x.e<=at('2026-12-28','12:00'))&&plan.days[0].busy.length===1&&plan.days[1].work"));print(g.inner_text('#toast'))
+  g.evaluate("commit(()=>{st.off=[]})")
+  r=g.evaluate("(()=>{const e=parseICS(['BEGIN:VCALENDAR','BEGIN:VEVENT','UID:q','SUMMARY:PTO','DTSTART;VALUE=DATE:20261230','DTEND;VALUE=DATE:20270101','X-MICROSOFT-CDO-BUSYSTATUS:OOF','END:VEVENT','END:VCALENDAR'].join('\\r\\n'),Date.now()).events[0];const s=fresh();s.blocks=[{id:'1',start:e.start,end:e.end,off:e.off,kind:'meeting',title:'PTO'}];return ['2026-12-29','2026-12-30','2026-12-31','2027-01-01'].map(d=>dayOff(s,d))})()")
+  ck('Outlook out of office',r==[False,True,True,False],r)
+  # drag to block over a task
+  bx=g.locator('.tl').bounding_box();y=lambda h:bx['y']+(h-g.evaluate("(+document.querySelector('.tl').dataset.a0-at(ymd(Date.now()),'00:00'))/36e5"))*120-0
+  g.evaluate("document.querySelector('#scroll').scrollTop=0");bx=g.locator('.tl').bounding_box()
+  g.mouse.move(700+100,y(9.5));g.mouse.down();g.mouse.move(800,y(10.5),steps=5);g.mouse.up()
+  g.screenshot(path=SHOTS/'2.png');ck('drag time',g.input_value('[name=a]')=='09:30' and g.input_value('[name=z]')=='10:30',g.input_value('[name=a]')+g.input_value('[name=z]'))
+  g.click('text=Block this time');print(g.inner_text('#toast'));g.click('#toast button');ck('undo',g.evaluate('st.blocks.length')==0)
+  # ics
+  g.click('nav >> text=Connect');g.set_input_files('#icsf',{'name':'c.ics','mimeType':'text/calendar','buffer':ICS.encode()});g.wait_for_timeout(300)
+  ev=g.evaluate("st.blocks.map(b=>b.title+' '+new Date(b.start).toLocaleString('en-US'))");
+  ck('recurrence',"Vendor call 12/28/2026, 2:00:00 PM" in ev and "Standup moved 12/29/2026, 10:00:00 AM" in ev and not any('12/30' in e for e in ev) and not any(e.startswith('Standup, daily 12/29') for e in ev) and "Second Tuesday 1/12/2027, 1:00:00 PM" in ev and not any('Holiday' in e for e in ev),ev)
+  g.screenshot(path=SHOTS/'3.png',full_page=True)
+  # copilot
+  ids=g.evaluate("ordered(st).map(t=>t.id)")
+  g.fill('#cpf textarea','Here you go:\n```json\n'+json.dumps([{"id":ids[0],"minutes":50,"steps":["<img src=x onerror=alert(1)>","b"]}])+'\n```');g.click('text=Review the changes');g.screenshot(path=SHOTS/'4.png');g.click('text=Use checked items')
+  ck('copilot estimate',g.evaluate(f"task('{ids[0]}').est")==50)
+  # timer
+  g.click('nav >> text=Today');g.click('.now button.primary');g.clock.run_for(12*60000);ck('timer',g.evaluate('Math.round(elapsed())')==12);g.wait_for_timeout(100);g.click('.now >> text=+15');g.screenshot(path=SHOTS/'5.png')
+  g.clock.run_for(6*60000);g.click('.now button.primary');ck('auto break',g.evaluate("st.active.kind")=='break');ck('logged',g.evaluate("st.sessions[0].min")==18,g.evaluate("st.sessions"))
+  g.wait_for_timeout(100);g.screenshot(path=SHOTS/'6.png');g.clock.run_for(11*60000);ck('break ends',g.evaluate('st.active')is None)
+  # capture
+  g.fill('#cap','Patch core switch 1h30m by fri !high #network');print(g.inner_text('#hint'));g.press('#cap','Enter')
+  t=g.evaluate("st.tasks.at(-1)");ck('capture',t['est']==90 and t['due']=='2027-01-01' and t['pri']==1 and t['title']=='Patch core switch',t)
+  g.click('nav >> text=Week');g.screenshot(path=SHOTS/'7.png',full_page=True)
+  g.click('nav >> text=Projects');g.fill('#logf textarea','Second batch arrived.');g.click('text=Save update');g.wait_for_timeout(100);g.screenshot(path=SHOTS/'8.png',full_page=True)
+  order="(()=>st.tasks.every(t=>blockers(st,t).every(b=>plan.finish[b.id]<=plan.first[t.id])))()"
+  ck('sample steps ordered',g.evaluate(order))
+  g.click('text=New project');g.fill('[name=name]','Badge readers');g.click('text=Create project')
+  for n,xs in [(1,['Get approval 20m','Check budget 10m']),(2,['Order parts 15m']),(3,['Install 2h by fri'])]:
+    if n>1:g.click(f'text=Add step {n}')
+    for x in xs:g.fill('#stepf input',x);g.press('#stepf input','Enter')
+  ck('steps saved',g.evaluate("st.tasks.filter(t=>t.project===curProj).map(t=>t.title+t.stage).join()")=='Get approval1,Check budget1,Order parts2,Install3')
+  ck('steps in order',g.evaluate(order));g.wait_for_timeout(100);g.screenshot(path=SHOTS/'12.png',full_page=True)
+  g.locator('.stp').nth(0).locator('input[type=checkbox]').first.check();g.locator('.stp').nth(0).locator('input[type=checkbox]').first.check();print(g.inner_text('#toast'))
+  ck('step 2 open',g.evaluate("(()=>{const p=st.tasks.filter(t=>t.project===curProj);return !blockers(st,p[2]).length&&blockers(st,p[3]).length===1})()"))
+  g.locator('.stp').nth(1).locator('[data-n="-1"][data-a=mvstep]').click();ck('move',g.evaluate("st.tasks.filter(t=>t.project===curProj)[2].stage")==1);ck('remove empty step offered',g.locator('text=Remove step').count()==1);g.click('text=Remove step');ck('renumbered',g.evaluate("st.tasks.filter(t=>t.project===curProj)[3].stage")==2)
+  g.locator('.stp .task .name').last.click();g.select_option('[name=stage]','3');g.screenshot(path=SHOTS/'13.png');g.click('text=Save task');ck('step picker',g.evaluate("st.tasks.filter(t=>t.project===curProj)[3].stage")==3)
+  m=g.evaluate("migrate({tasks:[{id:'a',project:'p',first:true,seq:2,created:1},{id:'b',project:'p',first:true,seq:1,created:2},{id:'c',project:'p',created:3},{id:'d',project:'q',created:4}],projects:[{id:'p',name:'P'},{id:'q',name:'Q'}]}).tasks.map(t=>t.stage)")
+  ck('mk3 data converts',m==[2,1,3,0],m)
+  g.locator('.plist button',has_text='No project').click()
+  for x in ['Low thing 10m !low','Normal later 10m by 1/20','High undated 10m !high','Normal soon 10m by 1/5','High soon 10m !high by 1/8']:g.fill('#cap',x);g.press('#cap','Enter')
+  L=lambda:[x for x in g.locator('.pcols .task .name').all_inner_texts() if x]
+  ck('priority sort',L()==['High soon','High undated','Normal soon','Normal later','Low thing'],L());g.wait_for_timeout(100);g.screenshot(path=SHOTS/'14.png')
+  g.select_option('[data-sort]','due');ck('due sort',L()[:3]==['Normal soon','High soon','Normal later'],L())
+  g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
+  ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
+  n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk7')
+  g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
+  g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
+  g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
+  for v in ['Today','Week','Projects','Connect','Settings']:
+    g.set_viewport_size({'width':390,'height':844});g.click(f'nav >> text={v}');o=g.evaluate('document.documentElement.scrollWidth');ck('mobile '+v,o<=390,o)
+    if o>390:print(g.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391).slice(0,6).map(e=>e.tagName+e.className+e.id+Math.round(e.getBoundingClientRect().right))"))
+    if v=='Today':g.screenshot(path=SHOTS/'11.png')
+  # live sync through a mocked Microsoft endpoint
+  html=open(ROOT/'daypace.html').read();c2=b.new_context(timezone_id='America/Chicago');q=c2.new_page();req=[]
+  q.on('pageerror',lambda e:errs.append(str(e)))
+  def h(r):
+    u=r.request.url
+    if u.startswith('https://app.test'):r.fulfill(content_type='text/html',body=html)
+    elif '/authorize' in u:
+      from urllib.parse import urlparse,parse_qs
+      s=parse_qs(urlparse(u).query);req.append(s);r.fulfill(content_type='text/html',body='<script>location.replace('+json.dumps(s['redirect_uri'][0]+'#code=abc&state='+s['state'][0])+')</script>')
+    elif '/token' in u:req.append(r.request.post_data);r.fulfill(json={'access_token':'T','expires_in':3600},headers={'access-control-allow-origin':'*'})
+    else:
+      if r.request.method=='OPTIONS':r.fulfill(headers={'access-control-allow-origin':'*','access-control-allow-headers':'*, authorization, prefer'});return
+      d=q.evaluate("ymd(Date.now())") if False else datetime.date.today()+datetime.timedelta(days=1)
+      r.fulfill(json={'value':[{'id':'1','subject':'Graph mtg','start':{'dateTime':f'{d}T16:00:00.0000000'},'end':{'dateTime':f'{d}T17:00:00.0000000'},'isAllDay':False,'isCancelled':False,'showAs':'busy'}]},headers={'access-control-allow-origin':'*'})
+  c2.route('**/*',h);q.goto('https://app.test/day.html');q.click('nav >> text=Connect');q.click('text=Live sync with');q.fill('[name=client]','abc-1');q.fill('[name=tenant]','ten-1');q.click('text=Sign in and sync');q.wait_for_timeout(2500)
+  ck('graph sync',q.evaluate("st.blocks[0].title+new Date(st.blocks[0].start).getHours()")=='Graph mtg10');print(req[0]['scope'])
+  print('errors',errs);b.close()
+sys.exit(1 if fails or errs else 0)
