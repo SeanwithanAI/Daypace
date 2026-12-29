@@ -4,7 +4,7 @@
 
 **Day Planner: fits your tasks around your meetings, adds breaks, and reshuffles when the day changes**
 
-![Version](https://img.shields.io/badge/version-2026--12--29%20mk1-2F43C9)
+![Version](https://img.shields.io/badge/version-2026--12--29%20mk2-2F43C9)
 ![Single file](https://img.shields.io/badge/single%20file-HTML-1A2145)
 ![No account needed](https://img.shields.io/badge/no%20sign--up-required-334155)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a)
@@ -32,11 +32,12 @@ Daypace plans your day for you. Add a task with how long it takes and when it's 
 - **Block time.** Drag across the day for a meeting, or press **Block next 30 min** when something comes up. **I got interrupted** pauses your timer and makes room.
 - **Repeating blocks.** Block time every workday or every week. When you move one, choose just that day or every time.
 - **Lunch that moves.** If a meeting overlaps lunch, lunch moves to right after it, or right before it (up to 3 hours later or 2 hours earlier).
+- **In person or at home.** Mark a task or a whole project **In person** or **At home**, and it's only planned for days you're in that place. If in-person work has no day on site, Daypace suggests the best day to go in, so one trip covers it.
 - **Time off.** Whole days or part of a day. Tasks due while you're away are planned for before you leave, and it tells you if they won't fit.
 - **Projects with steps.** Step 1, Step 2, Step 3 and so on, with any number of tasks in each. Each step waits for the one before it. Projects also have notes, dated updates and a progress bar.
 - **Late warnings.** You're told when something won't be finished by its due date, while there's still time to act.
 - **Learns your pace.** After three timed tasks of the same type, it compares your estimates with your actual times and suggests a better length.
-- **Quick add.** Type `Update switch list 45m by Fri !high #Network` for the length, due date, priority and project in one line.
+- **Quick add.** Type `Update switch list 45m by Fri !high #Network` for the length, due date, priority and project in one line. Add `@inperson` or `@home` for the place.
 - **Works with Outlook.** Import a calendar file, or connect live with your Microsoft 365 admin's approval. See [Outlook and Copilot](#outlook-and-copilot).
 - **Help from Copilot.** Copy a ready-made request, paste the answer back, and review it before anything changes.
 - **Pictures on tasks.** Add photos, or paste or drop a screenshot. They show while you work on the task and are included in backups.
@@ -115,6 +116,7 @@ Releases are named with their date and a number: `mk1`, `mk2`, `mk3`… The coun
 
 | Version | Notes |
 |---|---|
+| **2026-12-29 mk2** | **In person or at home.** Tasks and projects have a place, and so does each day. Suggests a day to go in, can hold travel time, and tells you the day before what you'll be doing on site. |
 | **2026-12-29 mk1** | **Change one day of a repeating block.** Move, rename or shorten it for a single day, and the rest stay put. **Put back** returns it to its usual time. |
 | **2026-12-28 mk10** | **Pictures on tasks**, by choosing a file, pasting or dropping. Backups include them. Also fixed: several very short tasks in a row could run a few minutes past the break limit. |
 | **2026-12-28 mk9** | **Backup reminders** every 2 hours when something has changed since your last backup. Backup files now include the time in their name. |

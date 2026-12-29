@@ -6,8 +6,8 @@ const addDays=(day,n)=>{const [y,m,d]=day.split('-').map(Number);return ymd(new 
 const dow=day=>new Date(at(day,'12:00')).getDay();
 const ceil5=t=>Math.ceil(t/(5*MIN))*5*MIN;
 const uid=()=>Math.random().toString(36).slice(2,9);
-const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true,backupHours:2},
- cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],off:[],sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
+const fresh=()=>({v:1,settings:{start:'08:00',end:'17:00',days:[1,2,3,4,5],lunchOn:true,lunch:'12:00',lunchLen:60,focus:45,brk:10,longBrk:20,longEvery:3,before:5,after:10,cap:6,sound:true,notify:false,theme:'auto',sort:'pri',lunchMove:true,backupHours:2,siteDays:[],travel:0},
+ cloud:{client:'',tenant:'',gov:false},projects:[],tasks:[],blocks:[],off:[],place:{},sessions:[],lunch:{},ignored:[],active:null,lastSync:null,lastBackup:null,welcomed:false});
 
 /* ---- time off ---- */
 const offFor=(st,day)=>(st.off||[]).filter(o=>day>=o.from&&day<=o.to);
@@ -17,6 +17,11 @@ function dayOff(st,day){ // the whole workday is off: entered here, or an all-da
 }
 const isWork=(st,day)=>st.settings.days.includes(dow(day))&&!dayOff(st,day);
 const lastWork=(st,day)=>{let d=day;for(let i=0;i<60&&!isWork(st,d);i++)d=addDays(d,-1);return d};
+
+/* ---- where work happens: a task is 'site' (in person), 'home' or 'any'; a day is home, on site, or on site for part of it ---- */
+const placeOf=(st,t)=>{if(t.place)return t.place;const p=st.projects.find(p=>p.id===t.project);return p&&p.place||'any'};
+const dayPlace=(st,day)=>st.place[day]||{at:st.settings.siteDays.includes(dow(day))?'site':'home'};
+function siteWin(st,day){const p=dayPlace(st,day);if(p.at!=='site'||!isWork(st,day))return null;return p.a?[at(day,p.a),at(day,p.z)]:[at(day,'00:00'),at(addDays(day,1),'00:00')]}
 
 /* ---- calendar blocks for one day ---- */
 function busyFor(st,day){
@@ -32,6 +37,8 @@ function busyFor(st,day){
     const x=new Date(b.start),a=at(day,pad(x.getHours())+':'+pad(x.getMinutes()));
     out.push({s:a,e:a+(b.end-b.start),title:b.title,kind:b.kind,id:b.id,rep:true,made:b.made});
   }
+  {const p=dayPlace(st,day),tr=s.travel*MIN;if(wd&&tr&&p.at==='site'&&p.a){const a=at(day,p.a),z=at(day,p.z);
+    out.push({s:a-tr,e:a,title:'Travel to site',kind:'travel',id:'place'},{s:z,e:z+tr,title:'Travel home',kind:'travel',id:'place'})}}
   for(const o of offFor(st,day))if(s.days.includes(dow(day))||o.a)out.push({s:at(day,o.a||s.start),e:at(day,o.z||s.end),title:o.title||'Time off',kind:'off',id:'off-'+o.id});
   {const i=out.findIndex(b=>b.id==='lunch');if(i>=0&&out.some(o=>o.kind==='off'&&o.s<out[i].e&&o.e>out[i].s))out.splice(i,1)} // no lunch block inside time off
   // a lunch block made by hand replaces the usual one that day
@@ -82,7 +89,7 @@ function buildPlan(st,now,horizon=90){
 }
 /* ---- the scheduler: due dates first, focus chunks, breaks, around busy time ---- */
 function layPlan(st,now,horizon,mode){
-  const s=st.settings,today=ymd(now),q=ordered(st,now,mode).map(t=>({t,due:dueOf(st,t),urg:ordered.urgency.get(t),rem:remOf(t)}));
+  const s=st.settings,today=ymd(now),q=ordered(st,now,mode).map(t=>({t,due:dueOf(st,t),urg:ordered.urgency.get(t),rem:remOf(t),place:placeOf(st,t)}));
   for(const x of q){const b=blockers(st,x.t);x.wait=q.filter(y=>b.includes(y.t));x.last=x.urg.due==='9999'?'9999':lastWork(st,x.urg.due)} // due while off counts as due the last workday before
   const days=[],first={},finish={},A=st.active;
   for(let i=0;i<horizon;i++){
@@ -109,18 +116,24 @@ function layPlan(st,now,horizon,mode){
     if(work&&cur<E){
       const free=[];let c=cur;
       for(const b of busy){
-        const L=b.kind==='lunch'||b.kind==='off',bs=b.s-(L?0:s.before*MIN),be=b.e+(L?0:s.after*MIN);
+        const L=['lunch','off','travel'].includes(b.kind),bs=b.s-(L?0:s.before*MIN),be=b.e+(L?0:s.after*MIN);
         if(bs>c)free.push([c,Math.min(bs,E)]);
         c=Math.max(c,ceil5(be));if(c>=E)break;
       }
       if(c<E)free.push([c,E]);
-      let count=0;
-      for(const [a,z] of free){
-        let c=a,since=0;
+      let count=0,since=0,lastZ=0;
+      const w=siteWin(st,day),cut=[]; // split open time where you arrive or leave
+      for(const [a,z] of free){const m=w?[a,...w.filter(t=>t>a&&t<z),z]:[a,z];for(let k=1;k<m.length;k++)cut.push([m[k-1],m[k]])}
+      for(const [a,z] of cut){
+        const here=!!w&&a>=w[0]&&z<=w[1];if(a!==lastZ)since=0;lastZ=z;
+        // on site, in-person work goes first; only work that must happen now to be on time stays ahead of it
+        const rank=x=>x.urg.cls<=1?0:x.place==='site'?1:2,line=here&&!mode.dueOnly?[...q].sort((x,y)=>rank(x)-rank(y)):q;
+        let c=a;
         while(c<z){
           const room=Math.floor((z-c)/MIN);if(room<5)break;
           let hit=null,len=0;
-          for(const x of q){
+          for(const x of line){
+            if(x.place!=='any'&&(x.place==='site')!==here)continue;
             if(x.rem<=0||(x.t.notBefore&&x.t.notBefore>day)||x.wait.some(y=>y.rem>0))continue;
             const quota=Math.max(0,s.focus-since);
             let n=Math.min(x.rem,quota,room);
@@ -150,17 +163,18 @@ function layPlan(st,now,horizon,mode){
   }
   const late={};
   for(const x of q){const f=finish[x.t.id];if(x.rem>0)late[x.t.id]=x.due?'none':'far';else if(x.due&&f>Math.max(at(x.due,s.end),0))late[x.t.id]=x.due<today?'over':'late'}
-  return{days,first,finish,late};
+  return{days,first,finish,late,needSite:q.filter(x=>x.rem>0&&x.place==='site').map(x=>x.t.id)};
 }
 
 /* ---- quick capture: "Patch switches 45m by fri !high #network" ---- */
 function parseCapture(txt,projects,now){
-  let s=' '+txt+' ',o={est:30,pri:2,due:'',project:'',newProject:''},m;
+  let s=' '+txt+' ',o={est:30,pri:2,due:'',project:'',newProject:'',place:''},m;
   const today=ymd(now);
   if(m=s.match(/\s(\d+(?:\.\d+)?)\s*h(?:(?:ou)?rs?)?(?:\s*(\d+)\s*m(?:in(?:ute)?s?)?)?(?=\s)/i)){o.est=Math.round(m[1]*60+ +(m[2]||0));s=s.replace(m[0],' ');o.hasEst=1}
   else if(m=s.match(/\s(\d+)\s*m(?:in(?:ute)?s?)?(?=\s)/i)){o.est=+m[1];s=s.replace(m[0],' ');o.hasEst=1}
   o.est=Math.min(6000,Math.max(5,o.est));
   if(m=s.match(/\s!(high|low|normal)?(?=\s)/i)){o.pri={low:3,normal:2}[(m[1]||'high').toLowerCase()]||1;s=s.replace(m[0],' ')}
+  if(m=s.match(/\s@(site|onsite|on-site|office|inperson|in-person|home|wfh|anywhere)(?=\s)/i)){o.place={home:'home',wfh:'home',anywhere:'any'}[m[1].toLowerCase()]||'site';s=s.replace(m[0],' ')}
   const h=s.indexOf(' #');
   if(h>=0){
     const rest=s.slice(h+2),low=rest.toLowerCase();

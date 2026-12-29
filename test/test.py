@@ -61,17 +61,19 @@ with sync_playwright() as p:
   ck('due today first',g.evaluate("task(plan.days[0].segs[0].id).title")=='Review ticket backlog')
   # invariants over random states
   r=g.evaluate("""(ROUNDS)=>{let bad=[];const S=st;for(let k=0;k<ROUNDS;k++){const s=fresh();s.projects.push({id:'p',name:'p'},{id:'q',name:'q'});const R=n=>Math.floor(Math.random()*n);s.settings.focus=[25,45,60][R(3)];
-   for(let i=0;i<R(18);i++)s.tasks.push(mk({project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90)}));
+   s.settings.travel=R(2)*30;for(let i=0;i<6;i++)if(!R(3))s.place[addDays('2026-12-28',i)]=R(2)?{at:'site'}:{at:'site',a:'10:00',z:'13:00'};
+   for(let i=0;i<R(18);i++)s.tasks.push(mk({place:['','any','home','site'][R(4)],project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90)}));
    for(let i=0;i<R(9);i++){const a=at(addDays('2026-12-28',R(4)),'08:00')+R(100)*5*MIN;s.blocks.push({id:'b'+i,title:'b',kind:'meeting',start:a,end:a+(1+R(20))*5*MIN,repeat:'none'})}
    for(let i=0;i<R(3);i++){const f=addDays('2026-12-28',R(8));s.off.push({id:'o'+i,from:f,to:R(2)?f:addDays(f,R(5)),title:'',...(R(2)?{}:{a:'12:00',z:'15:00',to:f})})}
-   const now=at('2026-12-28','07:00')+R(700)*MIN,p=buildPlan(s,now);const tot={};
+   const now=at('2026-12-28','07:00')+R(700)*MIN,p=buildPlan(s,now);const tot={},stuck=t=>p.needSite.includes(t.id)||blockers(s,t).some(b=>p.needSite.includes(b.id));
    for(const d of p.days)if(dayOff(s,d.day)&&d.segs.length)bad.push('worked on day off');
+   for(const d of p.days){const w=siteWin(s,d.day);for(const g of d.segs)if(g.kind==='task'){const q=placeOf(s,s.tasks.find(t=>t.id===g.id)),inn=!!w&&g.s>=w[0]&&g.e<=w[1];if((q==='site'&&!inn)||(q==='home'&&w&&g.s<w[1]&&g.e>w[0]))bad.push('wrong place')}}
    for(const d of p.days){let e=0,run=0,pe=0;for(const g of d.segs){if(g.s<e)bad.push('overlap');if(g.s<now&&d.day==='2026-12-28')bad.push('past');if(g.e>at(d.day,'17:00'))bad.push('after hours');e=g.e;
      for(const b of d.busy)if(g.s<b.e&&g.e>b.s)bad.push('busy '+tm(g.s)+' '+b.title);
      if(g.kind==='task'){run=g.s===pe?run+(g.e-g.s)/MIN:(g.e-g.s)/MIN;if(run>s.settings.focus+15)bad.push('run '+run);pe=g.e;tot[g.id]=(tot[g.id]||0)+(g.e-g.s)/MIN}else{run=0}}}
    const base=layPlan(s,now,90,{dueOnly:true});for(const id in p.late)if(p.late[id]!=='far'&&!base.late[id])bad.push('high priority made a task late');
-   for(const t of s.tasks)for(const b of blockers(s,t))if(p.finish[b.id]>p.first[t.id])bad.push('order');
-   for(const t of s.tasks)if((tot[t.id]||0)<remOf(t)-.01)bad.push('unplaced '+remOf(t)+' '+tot[t.id])}
+   for(const t of s.tasks)for(const b of blockers(s,t))if((p.needSite.includes(b.id)&&p.first[t.id])||p.finish[b.id]>p.first[t.id])bad.push('order');
+   for(const t of s.tasks)if(!stuck(t)&&(tot[t.id]||0)<remOf(t)-.01)bad.push('unplaced '+remOf(t)+' '+tot[t.id])}
    return [...new Set(bad)]}""",ROUNDS);ck(f'{ROUNDS} random schedules hold',not r,r)
   r=g.evaluate('''()=>{const D='2026-12-29',T=(bl,f)=>{const s=fresh();if(f)f(s);bl.forEach(([a,z,k],i)=>s.blocks.push({id:'b'+i,title:'m',kind:k||'meeting',start:at(D,a),end:at(D,z),repeat:'none'}));const l=busyFor(s,D).filter(b=>b.kind==='lunch');return l.map(b=>hm(b.s)+'-'+hm(b.e)+(b.stuck?' stuck':'')).join()};
    return [T([]),T([['12:30','13:30']]),T([['11:30','12:30']]),T([['12:00','13:00'],['13:00','14:00']]),T([['12:00','16:30']]),T([['08:00','16:30']]),T([['11:00','12:00']]),T([['13:00','14:00']]),T([['12:30','13:00']],s=>s.settings.lunchMove=false),T([['12:15','12:45','lunch']]),T([['12:00','13:00']],s=>s.lunch[D]={start:'12:30',len:30}),T([['12:00','13:00'],['13:30','15:30']]),T([['09:30','16:30']]),T([['12:00','16:30']],s=>s.blocks=[]),(()=>{const s=fresh();s.blocks.push({id:'z',title:'m',kind:'meeting',start:at(D,'12:00'),end:at(D,'16:30'),made:at(D,'11:30'),repeat:'none'});return busyFor(s,D).some(b=>b.stuck)?'stuck':'moved'})()]}''')
@@ -145,7 +147,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/29/2026 mk1')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/29/2026 mk2')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -175,6 +177,20 @@ with sync_playwright() as p:
   k.locator('.seg.busy',has_text='Standup').nth(1).click();k.select_option('[name=scope]','all');k.fill('[name=a]','10:00');k.fill('[name=z]','10:30');k.click('#dform .primary');ck('every time moves all',W()==usual.replace('09:00','10:00'),W())
   k.locator('.seg.busy',has_text='Standup').nth(1).click();k.select_option('[name=scope]','all');k.select_option('[name=repeat]','weekly');k.click('#dform .primary')
   k.evaluate("commit(()=>{st.blocks=[{id:'w',title:'Weekly',kind:'meeting',start:at('2026-12-01','09:00'),end:at('2026-12-01','10:00'),repeat:'weekly'}]})");k.locator('.seg.busy',has_text='Weekly').first.click();k.select_option('[name=scope]','all');k.fill('[name=day]','2026-12-30');k.click('#dform .primary');ck('weekly moves to another weekday',W()==',,30 09:00,,' and k.evaluate("ymd(st.blocks[0].start)")=='2026-12-02',W());c6.close()
+  # in person and at home
+  c7=b.new_context(viewport={'width':1280,'height':900},timezone_id='America/Chicago',locale='en-US');k=c7.new_page();k.on('pageerror',lambda e:errs.append(str(e)))
+  k.clock.install(time=datetime.datetime(2026,12,28,14,0,tzinfo=datetime.timezone.utc));k.goto(PAGE)
+  day=lambda x:k.evaluate("(x)=>{const t=st.tasks.find(t=>t.title===x);return plan.first[t.id]?ymd(plan.first[t.id])+' '+hm(plan.first[t.id]):null}",x)
+  for x in ['Swap rack switch 1h by 1/6 #Network @inperson','Label ports 30m #Network @site','Write notes 45m @home','Call vendor 15m']:k.fill('#cap',x);k.press('#cap','Enter')
+  ck('place from quick add',k.evaluate("st.tasks.map(t=>t.place).join()")=='site,site,home,',k.evaluate("st.tasks.map(t=>t.title+t.place)"))
+  ck('no site day, not planned',day('Swap rack switch') is None and day('Write notes')=='2026-12-28 08:05',[day('Swap rack switch'),day('Write notes')]);ck('asks for a trip',k.locator('.trip').inner_text().startswith('2 in-person tasks need') and 'Go in tomorrow' in k.inner_text('.trip'),k.inner_text('.trip'));k.wait_for_timeout(100);k.screenshot(path=SHOTS/'24.png')
+  k.click('text=Go in tomorrow');k.select_option('[name=w]','part');k.screenshot(path=SHOTS/'25.png');k.click('#dform .primary');print(k.inner_text('#toast'))
+  ck('both on one trip',day('Swap rack switch')=='2026-12-29 10:00' and day('Label ports').startswith('2026-12-29 1'),[day('Swap rack switch'),day('Label ports')]);ck('trip box gone, heads-up shown',k.locator('.trip').count()==0 and k.locator('text=On site tomorrow: Swap rack switch').count()==1)
+  k.click('nav >> text=Settings');k.fill('[name=travel]','30');k.click('text=Save settings');ck('travel held',k.evaluate("plan.days[1].busy.filter(b=>b.kind==='travel').map(b=>hm(b.s)).join()")=='09:30,12:00');k.click('nav >> text=Week');k.evaluate("st.off=[{id:'q',from:'2026-12-31',to:'2026-12-31',title:''}];replan();render()");ck('week columns line up',k.evaluate("new Set([...document.querySelectorAll('.week .tl')].map(e=>Math.round(e.getBoundingClientRect().top))).size")==1);k.wait_for_timeout(100);k.screenshot(path=SHOTS/'26.png',full_page=True);k.evaluate("st.off=[];replan();render()")
+  k.locator('.where[data-day="2026-12-29"]').click();k.select_option('[name=w]','home');k.click('#dform .primary');ck('cancelled trip asks again',day('Label ports') is None);k.click('#toast button')
+  k.click('nav >> text=Settings');k.check('[name=s3]');k.click('text=Save settings');ck('usual site day',k.evaluate("!!siteWin(st,'2027-01-06')&&!siteWin(st,'2027-01-07')"))
+  k.click('nav >> text=Projects');k.locator('.plist button',has_text='Network').click();k.click('text=Edit project');k.select_option('[name=place]','site');k.click('text=Save project');k.fill('#stepf input','Mount shelf 20m') if k.locator('#stepf').count() else None;k.press('#stepf input','Enter');ck('project sets the place',k.evaluate("placeOf(st,st.tasks.at(-1))")=='site' and k.evaluate("st.tasks.at(-1).place")=='')
+  c7.close()
   # pictures
   import io,base64
   from PIL import Image

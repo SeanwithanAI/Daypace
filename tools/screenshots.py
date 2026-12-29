@@ -11,13 +11,13 @@ DATA = """()=>{const D=n=>addDays('2027-01-11',n);
  const T=(title,est,o={})=>st.tasks.push(mk({title,est,...o}));
  T('Check the delivery list',20,{project:'lap',stage:1,type:'Admin',done:true,doneAt:at(D(0),'08:25'),spent:25});
  T('Image the first six laptops',90,{project:'lap',stage:2,type:'Technical',pri:1,steps:[{t:'Plug in the first laptop',d:true},{t:'Start the image',d:false},{t:'Check drivers',d:false}]});
- T('Install updates',60,{project:'lap',stage:2,type:'Technical'});T('Hand out laptops',120,{project:'lap',stage:3});T('Email desk assignments',15,{project:'lap',type:'Communication'});
+ T('Install updates',60,{project:'lap',stage:2,type:'Technical'});T('Hand out laptops',120,{project:'lap',stage:3,place:'site'});T('Email desk assignments',15,{project:'lap',type:'Communication'});
  T('Draft password reset page',60,{project:'gui'});T('Collect screenshots',45,{project:'gui'});T('Remove old printer queues',40,{project:'pri',pri:3});
  T('Reply to vendor quote',20,{due:D(0),type:'Communication'});T('Test the backup restore',60,{pri:1,type:'Technical'});
  const t=st.tasks[0];st.sessions=[{task:t.id,start:at(D(0),'08:00'),end:at(D(0),'08:25'),min:25}];
  const B=(title,d,a,z)=>st.blocks.push({id:uid(),title,kind:'meeting',start:at(D(d),a),end:at(D(d),z),repeat:'none'});
  B('Team meeting',0,'10:30','11:00');B('Budget review',0,'12:00','12:45');B('Vendor call',1,'09:30','10:15');B('Planning',2,'13:30','14:30');B('Team meeting',4,'10:30','11:00');
- st.off=[{id:'o1',from:D(3),to:D(3),title:'Day off'}];replan();save();render()}"""
+ st.off=[{id:'o1',from:D(3),to:D(3),title:'Day off'}];st.place[D(4)]={at:'site'};replan();save();render()}"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     def page(w, h, scale=2):
