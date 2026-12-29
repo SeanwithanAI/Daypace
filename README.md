@@ -4,7 +4,7 @@
 
 **Day Planner: fits your tasks around your meetings, adds breaks, and reshuffles when the day changes**
 
-![Version](https://img.shields.io/badge/version-2026--12--28%20mk10-2F43C9)
+![Version](https://img.shields.io/badge/version-2026--12--29%20mk1-2F43C9)
 ![Single file](https://img.shields.io/badge/single%20file-HTML-1A2145)
 ![No account needed](https://img.shields.io/badge/no%20sign--up-required-334155)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a)
@@ -30,6 +30,7 @@ Daypace plans your day for you. Add a task with how long it takes and when it's 
 - **Important work first.** Work due today comes first, then high priority, then the nearest due date. High priority never makes another task miss a due date it could have met.
 - **Breaks built in.** By default, 10 minutes after up to 45 minutes of work, and 20 minutes after every third stretch. Change any of it in Settings.
 - **Block time.** Drag across the day for a meeting, or press **Block next 30 min** when something comes up. **I got interrupted** pauses your timer and makes room.
+- **Repeating blocks.** Block time every workday or every week. When you move one, choose just that day or every time.
 - **Lunch that moves.** If a meeting overlaps lunch, lunch moves to right after it, or right before it (up to 3 hours later or 2 hours earlier).
 - **Time off.** Whole days or part of a day. Tasks due while you're away are planned for before you leave, and it tells you if they won't fit.
 - **Projects with steps.** Step 1, Step 2, Step 3 and so on, with any number of tasks in each. Each step waits for the one before it. Projects also have notes, dated updates and a progress bar.
@@ -114,6 +115,7 @@ Releases are named with their date and a number: `mk1`, `mk2`, `mk3`… The coun
 
 | Version | Notes |
 |---|---|
+| **2026-12-29 mk1** | **Change one day of a repeating block.** Move, rename or shorten it for a single day, and the rest stay put. **Put back** returns it to its usual time. |
 | **2026-12-28 mk10** | **Pictures on tasks**, by choosing a file, pasting or dropping. Backups include them. Also fixed: several very short tasks in a row could run a few minutes past the break limit. |
 | **2026-12-28 mk9** | **Backup reminders** every 2 hours when something has changed since your last backup. Backup files now include the time in their name. |
 | **2026-12-28 mk8** | **Important work first.** High-priority tasks and the nearest due dates are scheduled soonest, without making anything else late. The project list puts the nearest due date at the top. |

@@ -145,7 +145,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/28/2026 mk10')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/29/2026 mk1')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -164,6 +164,17 @@ with sync_playwright() as p:
   k.clock.run_for(180*60000);ck('nothing changed, no reminder',not vis())
   k.fill('#cap','New thing');k.press('#cap','Enter');k.clock.run_for(60000);ck('changed, reminds',vis())
   k.click('nav >> text=Settings');k.fill('[name=backupHours]','0');k.click('text=Save settings');ck('can turn off',not vis());c3.close()
+  # one day of a repeating block
+  c6=b.new_context(viewport={'width':1280,'height':900},timezone_id='America/Chicago',locale='en-US');k=c6.new_page();k.on('pageerror',lambda e:errs.append(str(e)))
+  k.clock.install(time=datetime.datetime(2026,12,28,14,0,tzinfo=datetime.timezone.utc));k.goto(PAGE)
+  W=lambda:k.evaluate("plan.days.filter(d=>d.work).slice(0,5).map(d=>d.busy.filter(b=>b.kind!=='lunch').map(b=>d.day.slice(8)+' '+hm(b.s)).join('+')).join(',')")
+  k.click('[data-a=newblock]');k.fill('[name=title]','Standup');k.fill('[name=a]','09:00');k.fill('[name=z]','09:30');k.select_option('[name=repeat]','workdays');k.click('#dform .primary');usual='28 09:00,29 09:00,30 09:00,31 09:00,01 09:00';ck('repeats all week',W()==usual,W())
+  k.click('.seg.busy >> text=Standup');ck('one day is the default',k.input_value('[name=scope]')=='day' and not k.locator('[name=repeat]').is_visible());k.fill('[name=a]','14:00');k.fill('[name=z]','14:30');k.screenshot(path=SHOTS/'22.png');k.click('#dform .primary');print(k.inner_text('#toast'))
+  ck('only today moved',W()==usual.replace('28 09:00','28 14:00'),W());k.click('.seg.busy >> text=Standup');k.wait_for_timeout(100);k.screenshot(path=SHOTS/'23.png');k.click('text=Put back');ck('put back',W()==usual,W())
+  k.click('nav >> text=Week');k.locator('.seg.busy',has_text='Standup').nth(2).click();k.fill('[name=day]','2026-12-31');k.fill('[name=a]','15:00');k.fill('[name=z]','15:30');k.click('#dform .primary');ck('one day to another day',W()=='28 09:00,29 09:00,,31 09:00+31 15:00,01 09:00',W());k.click('#toast button');ck('undo one day',W()==usual,W())
+  k.locator('.seg.busy',has_text='Standup').nth(1).click();k.select_option('[name=scope]','all');k.fill('[name=a]','10:00');k.fill('[name=z]','10:30');k.click('#dform .primary');ck('every time moves all',W()==usual.replace('09:00','10:00'),W())
+  k.locator('.seg.busy',has_text='Standup').nth(1).click();k.select_option('[name=scope]','all');k.select_option('[name=repeat]','weekly');k.click('#dform .primary')
+  k.evaluate("commit(()=>{st.blocks=[{id:'w',title:'Weekly',kind:'meeting',start:at('2026-12-01','09:00'),end:at('2026-12-01','10:00'),repeat:'weekly'}]})");k.locator('.seg.busy',has_text='Weekly').first.click();k.select_option('[name=scope]','all');k.fill('[name=day]','2026-12-30');k.click('#dform .primary');ck('weekly moves to another weekday',W()==',,30 09:00,,' and k.evaluate("ymd(st.blocks[0].start)")=='2026-12-02',W());c6.close()
   # pictures
   import io,base64
   from PIL import Image
