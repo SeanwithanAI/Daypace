@@ -147,7 +147,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/29/2026 mk2')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/30/2026 mk1')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -191,6 +191,18 @@ with sync_playwright() as p:
   k.click('nav >> text=Settings');k.check('[name=s3]');k.click('text=Save settings');ck('usual site day',k.evaluate("!!siteWin(st,'2027-01-06')&&!siteWin(st,'2027-01-07')"))
   k.click('nav >> text=Projects');k.locator('.plist button',has_text='Network').click();k.click('text=Edit project');k.select_option('[name=place]','site');k.click('text=Save project');k.fill('#stepf input','Mount shelf 20m') if k.locator('#stepf').count() else None;k.press('#stepf input','Enter');ck('project sets the place',k.evaluate("placeOf(st,st.tasks.at(-1))")=='site' and k.evaluate("st.tasks.at(-1).place")=='')
   c7.close()
+  # repeating tasks and logging time
+  c8=b.new_context(viewport={'width':1280,'height':950},timezone_id='America/Chicago',locale='en-US');k=c8.new_page();k.on('pageerror',lambda e:errs.append(str(e)))
+  k.clock.install(time=datetime.datetime(2026,12,28,15,30,tzinfo=datetime.timezone.utc));k.goto(PAGE)
+  for x in ['Big report 2h !high #Audit','Check the team list 15m #Audit every workday','Tidy inbox 20m']:k.fill('#cap',x);k.press('#cap','Enter')
+  D8="plan.days[0].segs.filter(g=>g.kind==='task').map(g=>task(g.id).title)";ck('check is on today',k.evaluate("st.tasks[1].repeat")=='d1' and 'Check the team list' in k.evaluate(D8))
+  k.click('nav >> text=Projects');k.locator('.pcols .task .name',has_text='Check the team list').click();k.click('dialog >> text=Log time');ck('log picks the task',k.evaluate("task(document.querySelector('dialog [name=t]').value).title")=='Check the team list' and k.input_value('[name=m]')=='15' and 'comes back tomorrow' in k.inner_text('[name=left]'));k.fill('[name=z]','23:59');k.click('#dform .primary');ck('future time refused',k.locator('#derr').is_visible());k.fill('[name=z]','09:20');k.screenshot(path=SHOTS/'27.png');k.click('#dform .primary');print(k.inner_text('#toast'))
+  ck('gone today, back tomorrow',k.evaluate("st.tasks[1].notBefore")=='2026-12-29' and 'Check the team list' not in k.evaluate(D8) and k.evaluate("ymd(plan.first[st.tasks[1].id])")=='2026-12-29' and k.evaluate("st.sessions[0].min")==15);k.click('nav >> text=Today');k.wait_for_timeout(100);k.screenshot(path=SHOTS/'28.png',full_page=True);ck('shows the time entered',k.locator('text=Done at 9:20 AM').count()==1);k.click('#toast button');ck('undo log',k.evaluate('st.sessions.length')==0 and 'Check the team list' in k.evaluate(D8))
+  k.locator('.task',has_text='Check the team list').first.locator('input').click();ck('checkbox brings it back too',k.evaluate("!st.tasks[1].done&&st.tasks[1].notBefore")=='2026-12-29' and 'Back tomorrow' in k.inner_text('#toast'))
+  k.click('text=Already did it');k.fill('[name=m]','40');ck('long task waits by default',k.input_value('[name=left]')=='today');k.click('#dform .primary');ck('rest tomorrow',k.evaluate("remOf(st.tasks[0])")==80 and k.evaluate("ymd(plan.first[st.tasks[0].id])")=='2026-12-29')
+  k.click('main >> text=Log time');k.select_option('dialog [name=t]',label='Something else (Audit)');k.fill('[name=name]','Helped with badge printer');k.click('#dform .primary');x=k.evaluate("st.tasks.at(-1)");ck('unplanned work logged',x['done'] and x['spent']==15 and x['title']=='Helped with badge printer',x)
+  r=k.evaluate("(()=>{const s=fresh();s.off=[{id:'a',from:'2026-12-30',to:'2026-12-30'}];return ['d1','d2','w1','w2','m1'].map(r=>nextTurn(s,r,'2026-12-29')).concat(nextTurn(s,'d1','2027-01-01'),nextTurn(s,'m1','2027-01-31'))})()");ck('next dates',r==['2026-12-31','2027-01-01','2027-01-05','2027-01-12','2027-01-29','2027-01-04','2027-03-01'],r)
+  c8.close()
   # pictures
   import io,base64
   from PIL import Image

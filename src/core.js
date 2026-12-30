@@ -23,6 +23,15 @@ const placeOf=(st,t)=>{if(t.place)return t.place;const p=st.projects.find(p=>p.i
 const dayPlace=(st,day)=>st.place[day]||{at:st.settings.siteDays.includes(dow(day))?'site':'home'};
 function siteWin(st,day){const p=dayPlace(st,day);if(p.at!=='site'||!isWork(st,day))return null;return p.a?[at(day,p.a),at(day,p.z)]:[at(day,'00:00'),at(addDays(day,1),'00:00')]}
 
+/* ---- repeating tasks: finishing one brings it back on its next workday ---- */
+const REPEATS={d1:'Every workday',d2:'Every other workday',w1:'Every week',w2:'Every 2 weeks',m1:'Every month'};
+function nextTurn(st,rep,day){
+  const roll=d=>{for(let i=0;i<120&&!isWork(st,d);i++)d=addDays(d,1);return d};
+  if(rep==='d1')return roll(addDays(day,1));if(rep==='d2')return roll(addDays(roll(addDays(day,1)),1));
+  if(rep==='w1')return roll(addDays(day,7));if(rep==='w2')return roll(addDays(day,14));
+  const [y,m,d]=day.split('-').map(Number);return roll(ymd(new Date(y,m,Math.min(d,new Date(y,m+1,0).getDate()))));
+}
+
 /* ---- calendar blocks for one day ---- */
 function busyFor(st,day){
   const out=[],s=st.settings,wd=isWork(st,day),d0=at(day,'00:00'),d1=at(addDays(day,1),'00:00');
@@ -168,13 +177,14 @@ function layPlan(st,now,horizon,mode){
 
 /* ---- quick capture: "Patch switches 45m by fri !high #network" ---- */
 function parseCapture(txt,projects,now){
-  let s=' '+txt+' ',o={est:30,pri:2,due:'',project:'',newProject:'',place:''},m;
+  let s=' '+txt+' ',o={est:30,pri:2,due:'',project:'',newProject:'',place:'',repeat:''},m;
   const today=ymd(now);
   if(m=s.match(/\s(\d+(?:\.\d+)?)\s*h(?:(?:ou)?rs?)?(?:\s*(\d+)\s*m(?:in(?:ute)?s?)?)?(?=\s)/i)){o.est=Math.round(m[1]*60+ +(m[2]||0));s=s.replace(m[0],' ');o.hasEst=1}
   else if(m=s.match(/\s(\d+)\s*m(?:in(?:ute)?s?)?(?=\s)/i)){o.est=+m[1];s=s.replace(m[0],' ');o.hasEst=1}
   o.est=Math.min(6000,Math.max(5,o.est));
   if(m=s.match(/\s!(high|low|normal)?(?=\s)/i)){o.pri={low:3,normal:2}[(m[1]||'high').toLowerCase()]||1;s=s.replace(m[0],' ')}
   if(m=s.match(/\s@(site|onsite|on-site|office|inperson|in-person|home|wfh|anywhere)(?=\s)/i)){o.place={home:'home',wfh:'home',anywhere:'any'}[m[1].toLowerCase()]||'site';s=s.replace(m[0],' ')}
+  if(m=s.match(/\severy\s+(workday|day|other\s+(?:work)?day|week|2\s+weeks|two\s+weeks|month)(?=\s)/i)){const k=m[1].toLowerCase();o.repeat=/other/.test(k)?'d2':/day/.test(k)?'d1':/weeks/.test(k)?'w2':k==='week'?'w1':'m1';s=s.replace(m[0],' ')}
   const h=s.indexOf(' #');
   if(h>=0){
     const rest=s.slice(h+2),low=rest.toLowerCase();
