@@ -4,7 +4,7 @@
 
 **Day Planner: fits your tasks around your meetings, adds breaks, and reshuffles when the day changes**
 
-![Version](https://img.shields.io/badge/version-2026--12--30%20mk1-2F43C9)
+![Version](https://img.shields.io/badge/version-2026--12--30%20mk2-2F43C9)
 ![Single file](https://img.shields.io/badge/single%20file-HTML-1A2145)
 ![No account needed](https://img.shields.io/badge/no%20sign--up-required-334155)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a)
@@ -26,6 +26,7 @@ Daypace plans your day for you. Add a task with how long it takes and when it's 
 ## Features
 
 - **One thing at a time.** The Today page shows a single task to work on, with a time bar that shrinks as you go.
+- **Done for now or Finished.** Stop partway through a long task and it logs your time, keeps what's left, and plans it for later today or another day.
 - **A schedule that fixes itself.** Change a task's length, block time or finish early, and the rest of the day and week shifts. **Undo** puts it back.
 - **Important work first.** Work due today comes first, then high priority, then the nearest due date. High priority never makes another task miss a due date it could have met.
 - **Breaks built in.** By default, 10 minutes after up to 45 minutes of work, and 20 minutes after every third stretch. Change any of it in Settings.
@@ -118,6 +119,7 @@ Releases are named with their date and a number: `mk1`, `mk2`, `mk3`… The coun
 
 | Version | Notes |
 |---|---|
+| **2026-12-30 mk2** | **Done for now** logs your time and keeps the rest of the task on your plan. **Finished** marks it complete. Before this, Done always completed the task. |
 | **2026-12-30 mk1** | **Log time** for work you already did, planned or not, and it's taken off your plan. **Repeating tasks** come back on their next day after you finish them. |
 | **2026-12-29 mk2** | **In person or at home.** Tasks and projects have a place, and so does each day. Suggests a day to go in, can hold travel time, and tells you the day before what you'll be doing on site. |
 | **2026-12-29 mk1** | **Change one day of a repeating block.** Move, rename or shorten it for a single day, and the rest stay put. **Put back** returns it to its usual time. |

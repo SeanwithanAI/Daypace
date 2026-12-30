@@ -143,7 +143,7 @@ function layPlan(st,now,horizon,mode){
           let hit=null,len=0;
           for(const x of line){
             if(x.place!=='any'&&(x.place==='site')!==here)continue;
-            if(x.rem<=0||(x.t.notBefore&&x.t.notBefore>day)||x.wait.some(y=>y.rem>0))continue;
+            if(x.rem<=0||(x.t.notBefore&&x.t.notBefore>day)||x.t.hold>c||x.wait.some(y=>y.rem>0))continue;
             const quota=Math.max(0,s.focus-since);
             let n=Math.min(x.rem,quota,room);
             if(x.rem-n<10&&x.rem<=quota+10&&x.rem<=room)n=x.rem;
@@ -152,6 +152,8 @@ function layPlan(st,now,horizon,mode){
             hit=x;len=n;break;
           }
           if(!hit){
+            // nothing else fits: skip ahead to when a task set aside for later may start again
+            const h=Math.min(...q.filter(x=>x.rem>0&&x.t.hold>c&&x.t.hold<z).map(x=>ceil5(x.t.hold)));if(h<z){c=h;since=0;continue}
             if(since>0&&room>s.brk+5&&q.some(x=>x.rem>0)){segs.push({kind:'break',s:c,e:c+s.brk*MIN});c+=s.brk*MIN;since=0;count++;continue}
             break;
           }

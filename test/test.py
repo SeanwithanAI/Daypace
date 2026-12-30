@@ -62,11 +62,12 @@ with sync_playwright() as p:
   # invariants over random states
   r=g.evaluate("""(ROUNDS)=>{let bad=[];const S=st;for(let k=0;k<ROUNDS;k++){const s=fresh();s.projects.push({id:'p',name:'p'},{id:'q',name:'q'});const R=n=>Math.floor(Math.random()*n);s.settings.focus=[25,45,60][R(3)];
    s.settings.travel=R(2)*30;for(let i=0;i<6;i++)if(!R(3))s.place[addDays('2026-12-28',i)]=R(2)?{at:'site'}:{at:'site',a:'10:00',z:'13:00'};
-   for(let i=0;i<R(18);i++)s.tasks.push(mk({place:['','any','home','site'][R(4)],project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90)}));
+   for(let i=0;i<R(18);i++)s.tasks.push(mk({place:['','any','home','site'][R(4)],project:['','p','q'][R(3)],stage:R(5),title:'t'+i,est:5+R(60)*5,due:R(2)?addDays('2026-12-28',R(9)-1):'',pri:1+R(3),spent:R(3)?0:R(90),hold:R(4)?0:at('2026-12-28','07:00')+R(700)*MIN}));
    for(let i=0;i<R(9);i++){const a=at(addDays('2026-12-28',R(4)),'08:00')+R(100)*5*MIN;s.blocks.push({id:'b'+i,title:'b',kind:'meeting',start:a,end:a+(1+R(20))*5*MIN,repeat:'none'})}
    for(let i=0;i<R(3);i++){const f=addDays('2026-12-28',R(8));s.off.push({id:'o'+i,from:f,to:R(2)?f:addDays(f,R(5)),title:'',...(R(2)?{}:{a:'12:00',z:'15:00',to:f})})}
    const now=at('2026-12-28','07:00')+R(700)*MIN,p=buildPlan(s,now);const tot={},stuck=t=>p.needSite.includes(t.id)||blockers(s,t).some(b=>p.needSite.includes(b.id));
    for(const d of p.days)if(dayOff(s,d.day)&&d.segs.length)bad.push('worked on day off');
+   for(const d of p.days)for(const g of d.segs)if(g.kind==='task'&&s.tasks.find(t=>t.id===g.id).hold>g.s)bad.push('before hold');
    for(const d of p.days){const w=siteWin(s,d.day);for(const g of d.segs)if(g.kind==='task'){const q=placeOf(s,s.tasks.find(t=>t.id===g.id)),inn=!!w&&g.s>=w[0]&&g.e<=w[1];if((q==='site'&&!inn)||(q==='home'&&w&&g.s<w[1]&&g.e>w[0]))bad.push('wrong place')}}
    for(const d of p.days){let e=0,run=0,pe=0;for(const g of d.segs){if(g.s<e)bad.push('overlap');if(g.s<now&&d.day==='2026-12-28')bad.push('past');if(g.e>at(d.day,'17:00'))bad.push('after hours');e=g.e;
      for(const b of d.busy)if(g.s<b.e&&g.e>b.s)bad.push('busy '+tm(g.s)+' '+b.title);
@@ -118,7 +119,7 @@ with sync_playwright() as p:
   ck('copilot estimate',g.evaluate(f"task('{ids[0]}').est")==50)
   # timer
   g.click('nav >> text=Today');g.click('.now button.primary');g.clock.run_for(12*60000);ck('timer',g.evaluate('Math.round(elapsed())')==12);g.wait_for_timeout(100);g.click('.now >> text=+15');g.screenshot(path=SHOTS/'5.png')
-  g.clock.run_for(6*60000);g.click('.now button.primary');ck('auto break',g.evaluate("st.active.kind")=='break');ck('logged',g.evaluate("st.sessions[0].min")==18,g.evaluate("st.sessions"))
+  g.clock.run_for(6*60000);g.click('.now >> text=Finished');ck('auto break',g.evaluate("st.active.kind")=='break');ck('logged',g.evaluate("st.sessions[0].min")==18,g.evaluate("st.sessions"))
   g.wait_for_timeout(100);g.screenshot(path=SHOTS/'6.png');g.clock.run_for(11*60000);ck('break ends',g.evaluate('st.active')is None)
   # capture
   g.fill('#cap','Patch core switch 1h30m by fri !high #network');print(g.inner_text('#hint'));g.press('#cap','Enter')
@@ -147,7 +148,7 @@ with sync_playwright() as p:
   g.click('nav >> text=Settings');g.click('text=Save settings');ck('sort kept',g.evaluate('st.settings.sort')=='due')
   ics=g.evaluate('makeICS(st,plan)');ck('export',ics.count('BEGIN:VEVENT')>2)
   n=g.evaluate('st.tasks.length');g.reload();ck('persists',g.evaluate('st.tasks.length')==n)
-  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/30/2026 mk1')
+  g2=c.new_page();g2.goto(PAGE);ck('tasks carry to renamed file',g2.evaluate('st.tasks.length')==n);ck('version shown',g2.inner_text('#ver')=='12/30/2026 mk2')
   g2.click('nav >> text=Projects');g2.locator('.task .name').first.click();g2.select_option('[name=type]','Technical');g2.click('text=Save task');ck('technical saves',g2.evaluate("st.tasks.some(t=>t.type==='Technical')"));g2.close()
   g.click('nav >> text=Settings');g.select_option('[name=theme]','dark');g.click('text=Save settings');g.screenshot(path=SHOTS/'9.png',full_page=True)
   g.click('nav >> text=Today');g.locator('.task .name').first.click();g.screenshot(path=SHOTS/'10.png');g.keyboard.press('Escape')
@@ -203,6 +204,16 @@ with sync_playwright() as p:
   k.click('main >> text=Log time');k.select_option('dialog [name=t]',label='Something else (Audit)');k.fill('[name=name]','Helped with badge printer');k.click('#dform .primary');x=k.evaluate("st.tasks.at(-1)");ck('unplanned work logged',x['done'] and x['spent']==15 and x['title']=='Helped with badge printer',x)
   r=k.evaluate("(()=>{const s=fresh();s.off=[{id:'a',from:'2026-12-30',to:'2026-12-30'}];return ['d1','d2','w1','w2','m1'].map(r=>nextTurn(s,r,'2026-12-29')).concat(nextTurn(s,'d1','2027-01-01'),nextTurn(s,'m1','2027-01-31'))})()");ck('next dates',r==['2026-12-31','2027-01-01','2027-01-05','2027-01-12','2027-01-29','2027-01-04','2027-03-01'],r)
   c8.close()
+  # done for now
+  c9=b.new_context(viewport={'width':1280,'height':950},timezone_id='America/Chicago',locale='en-US');k=c9.new_page();k.on('pageerror',lambda e:errs.append(str(e)))
+  k.clock.install(time=datetime.datetime(2026,12,28,14,30,tzinfo=datetime.timezone.utc));k.goto(PAGE)
+  for x in ['Rebuild the server 4h !high','Tidy inbox 20m']:k.fill('#cap',x);k.press('#cap','Enter')
+  k.click('.now button.primary');k.clock.run_for(30*60000);k.wait_for_timeout(100);ck('done for now is the main button on a long task',k.inner_text('.now button.primary')=='Done for now');k.screenshot(path=SHOTS/'29.png')
+  k.click('.now >> text=Done for now');ck('fills in the time',k.input_value('[name=m]')=='30' and k.input_value('[name=left]')=='210' and k.inner_text('#leftd')=='That’s 3 hr 30 min.');k.screenshot(path=SHOTS/'30.png');k.click('#dform >> text=Cancel');ck('cancel keeps the timer',k.evaluate("st.active.kind")=='focus')
+  k.click('.now >> text=Done for now');k.click('#dform .primary');print(k.inner_text('#toast'));x=k.evaluate("({d:st.tasks[0].done,r:remOf(st.tasks[0]),f:hm(plan.first[st.tasks[0].id]),b:st.active.kind,o:task(plan.days[0].segs.find(g=>g.kind==='task').id).title})")
+  ck('4 hour task stays with 3.5 hours',x=={'d':False,'r':210,'f':'11:05','b':'break','o':'Tidy inbox'},x)
+  k.click('.now >> text=End break');k.locator('.task',has_text='Rebuild the server').first.locator('[data-a=start]').click();k.clock.run_for(20*60000);k.click('.now >> text=Done for now');k.fill('[name=left]','60');k.select_option('[name=next]','day');k.click('#dform .primary');ck('tomorrow with my own number',k.evaluate("[remOf(st.tasks[0]),ymd(plan.first[st.tasks[0].id])].join()")=='60,2026-12-29')
+  k.click('.now >> text=End break');k.locator('.task',has_text='Tidy inbox').first.locator('[data-a=start]').click();k.wait_for_timeout(100);ck('short task leads with Finished',k.inner_text('.now button.primary')=='Finished');k.clock.run_for(5*60000);k.click('.now >> text=Finished');ck('finished completes it',k.evaluate("st.tasks[1].done"));c9.close()
   # pictures
   import io,base64
   from PIL import Image
